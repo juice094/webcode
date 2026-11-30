@@ -154,7 +154,7 @@ export class TerminalSessionManager {
     }
 
     if (!shellIntegration) {
-      this.sendWithoutCapture(session, commandLine, 'VS Code shell integration did not activate.');
+      this.sendWithoutCapture(session, commandLine, 'Shell integration did not activate.');
       return;
     }
 

@@ -2,7 +2,7 @@
  * Semantic design tokens shared by every webcode UI surface.
  *
  * Token *values* come from `@webcode/shared`, which is also consumed by the
- * VS Code gateway. That module holds data only; this file adds the one thing
+ * gateway. That module holds data only; this file adds the one thing
  * that is browser-specific and must not leak into the gateway build:
  * `@property` registrations.
  *

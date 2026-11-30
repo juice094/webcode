@@ -31,16 +31,16 @@ export function resolveRipgrepCommand(host: RipgrepResolutionHost = {}): Ripgrep
 
     const configuredPath = getConfiguredRipgrepPath(host.configStore);
     if (configuredPath) {
-        checkedLocations.push(`webcodeGateway.ripgrep.path: ${configuredPath}`);
+        checkedLocations.push(`gateway ripgrep path setting: ${configuredPath}`);
         if (fs.existsSync(configuredPath)) {
             return {
                 command: configuredPath,
-                source: 'webcodeGateway.ripgrep.path',
+                source: 'gateway ripgrep path setting',
                 checkedLocations
             };
         }
     } else {
-        checkedLocations.push('webcodeGateway.ripgrep.path: not set');
+        checkedLocations.push('gateway ripgrep path setting: not set');
     }
 
     const vscodeRipgrepCandidates = getVSCodeRipgrepCandidates(
@@ -51,18 +51,18 @@ export function resolveRipgrepCommand(host: RipgrepResolutionHost = {}): Ripgrep
     );
 
     for (const candidate of vscodeRipgrepCandidates) {
-        checkedLocations.push(`VS Code bundled ripgrep: ${candidate}`);
+        checkedLocations.push(`host-bundled ripgrep: ${candidate}`);
         if (fs.existsSync(candidate)) {
             return {
                 command: candidate,
-                source: 'VS Code bundled ripgrep',
+                source: 'host-bundled ripgrep',
                 checkedLocations
             };
         }
     }
 
     if (vscodeRipgrepCandidates.length === 0) {
-        checkedLocations.push('VS Code bundled ripgrep: vscode.env.appRoot is not available');
+        checkedLocations.push('host-bundled ripgrep: host application root is not available');
     }
 
     const pathCommand = getRipgrepBinaryName(process.platform);
@@ -83,7 +83,7 @@ export function createRipgrepStartError(error: Error, rgCommand: RipgrepCommand)
             `Platform: ${process.platform}-${process.arch}`,
             'Checked:',
             ...rgCommand.checkedLocations.map(location => `- ${location}`),
-            'Install ripgrep so rg is on PATH, or set webcodeGateway.ripgrep.path to the absolute path of rg/rg.exe.'
+            'Install ripgrep so rg is on PATH, or ask the user to set the ripgrep path in the gateway configuration.'
         ].join('\n')
     );
 }

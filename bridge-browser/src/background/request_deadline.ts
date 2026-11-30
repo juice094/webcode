@@ -1,7 +1,7 @@
 /**
  * Single-request deadline for calls from the bridge to the local gateway.
  *
- * The deadline comes from the VS Code extension through session.bridgeRequestMs
+ * The deadline comes from the gateway through session.bridgeRequestMs
  * during bridge redemption; 0 or a missing value means "wait as long as the
  * request takes". Only the current request is affected and no state is kept
  * between requests, so an idle MV3 service worker can still be suspended.

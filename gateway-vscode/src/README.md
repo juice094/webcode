@@ -105,7 +105,7 @@ src/
 | `Logger` | info/warn/error 按原样写一行（格式化留在调用方）；VS Code 实现 = 转发给现有 OutputChannel。 |
 | `SessionStore` | 每工作区的会话表读写 + 旧版 SecretStorage token 一次性迁移源 + `mcp.lastPort` 端口记忆。 |
 | `PairingUI` | 配对确认模态框、信息/错误通知、瞬态状态栏消息（原弹窗/状态栏代码平移）。 |
-| `TerminalHost` | 只收「创建终端」入口（本期 = `vscode.window.createTerminal` 直通）；会话内部逻辑不抽象。 |
+| `TerminalHost` | 「创建终端」入口（本期 = `vscode.window.createTerminal` 直通）+ `available` 终端能力标志；`available=false` 时装配层把 `requiresTerminal` 工具（run_in_terminal、terminal_session）滤出工具快照，execute 路径同款守卫兜底。会话内部逻辑不抽象。 |
 
 注入方式：`extension.ts` 用 `createVscodeHost(context, outputChannel)` 装配，经 `GatewayManagerHooks.host` 传给 `GatewayManager`；`serviceController` 等宿主侧模块直接收具体接口。未注入时 `createDefaultGatewayHostServices()` 提供惰性默认（空工作区、配置回退默认值、拒绝配对、无终端），精确复刻 A0 之前单测桩的行为。
 

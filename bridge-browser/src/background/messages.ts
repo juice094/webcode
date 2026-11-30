@@ -272,7 +272,7 @@ async function getStatusResponse(targetTabId: number) {
     return createDisconnectedStatusResponse(
       presetSettings,
       "invalid_session",
-      "Session data is incomplete. Reconnect from VS Code to continue."
+      "Session data is incomplete. Reconnect from the gateway host to continue."
     );
   }
 

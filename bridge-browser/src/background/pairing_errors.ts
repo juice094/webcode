@@ -31,15 +31,15 @@ export async function readPairingErrorCode(response: Response): Promise<PairingE
 
 /** Short English text for the background response; the popup localizes by code. */
 const PAIRING_ERROR_MESSAGES: Record<PairingErrorCode, string> = {
-  "declined": "The connection request was declined in VS Code.",
+  "declined": "The connection request was declined on the gateway host.",
   "rate-limited": "Too many connection requests. Try again in a minute.",
-  "no-workspace": "That VS Code window has no workspace folder open.",
+  "no-workspace": "That gateway host has no workspace folder open.",
   "unknown-site": "That page is not a configured AI site.",
   "forbidden-origin": "The request origin is not allowed to pair.",
   "unsupported-media-type": "The pairing request was not sent as JSON.",
   "invalid-request": "The pairing request was malformed.",
-  "unreachable": "Could not reach the VS Code gateway.",
-  "version-mismatch": "VS Code and the browser extension versions do not match.",
+  "unreachable": "Could not reach the gateway.",
+  "version-mismatch": "The gateway and the browser extension versions do not match.",
   "invalid-response": "The gateway returned an invalid pairing response.",
   "invalid-sender": "The pairing request did not come from the extension.",
   "no-tab": "The active tab could not be determined.",

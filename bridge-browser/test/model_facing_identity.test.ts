@@ -7,9 +7,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // Content-script text that gets inserted into the chat input reaches the web
 // AI platform's server, so it must stay identity-free. This is a regression
 // gate: prompts were scrubbed in 1.6.3, but result/inserted text was missed
-// until 1.6.4 because nothing guarded these strings.
+// until 1.6.4 because nothing guarded these strings. Host names are scrubbed
+// for the same reason: the gateway runs in more than one host (VS Code
+// extension, headless daemon), so naming one is both a leak and a lie.
 
-const IDENTITY_PATTERN = /webcode/i;
+const IDENTITY_PATTERN = /webcode|\bvs[\s-]?code\b/i;
 
 // Literal occurrences that are not model-facing text:
 // - the scoped package specifier is an import path;

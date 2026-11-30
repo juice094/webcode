@@ -56,7 +56,7 @@ export const executeCommandTool: LocalTool = {
     },
     async execute(args, context, signal) {
         if (!context.workspaceRoot) {
-            return errorResult('Security Error: A VS Code workspace folder is required to run commands.');
+            return errorResult('Security Error: A workspace folder is required to run commands.');
         }
         if (signal?.aborted) {
             return errorResult(`Execution aborted: ${getAbortReasonText(signal)}`);
@@ -136,7 +136,7 @@ async function resolveExecuteCommandRequest(
         throw new Error('Parameter "cwd" has been removed. Use workspace-relative "path" instead.');
     }
     if (!context.workspaceRoot) {
-        throw new Error('A VS Code workspace folder is required to run commands.');
+        throw new Error('A workspace folder is required to run commands.');
     }
 
     const commandLine = normalizeShellCommand(args.command);

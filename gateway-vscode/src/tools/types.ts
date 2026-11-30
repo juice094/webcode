@@ -23,7 +23,7 @@ export type ToolDefinition = Record<string, unknown> & {
 
 export type ToolExecutionContext = {
     workspaceRoot: string | null;
-    /** All VS Code workspace folders; path resolution accepts any of them. */
+    /** All workspace folders of the gateway host; path resolution accepts any of them. */
     workspaceRoots?: readonly string[];
     /** Line-oriented log sink (host Logger); messages arrive fully formatted. */
     logger: Logger;
@@ -44,6 +44,12 @@ export type ToolExecutionContext = {
     /** Rules that exempt matching commands from the approval prompt. */
     commandAllowRules?: string[];
     approvedCommandFingerprint?: string;
+    /**
+     * Whether the gateway host has terminal capability (host TerminalHost.available).
+     * false ⇒ terminal tools refuse with an honest error. Undefined keeps the
+     * legacy behavior (capability assumed) so existing callers/tests are unchanged.
+     */
+    terminalAvailable?: boolean;
     listTools: () => unknown;
     getToolDefinition: (name: string) => ToolDefinition | null;
 };
@@ -58,6 +64,13 @@ export type LocalTool = {
     definition: ToolDefinition;
     getDefinition?: (context: ToolDefinitionContext) => ToolDefinition;
     serverId?: string;
+    /**
+     * True for tools that only work when the gateway host has terminal
+     * capability (run_in_terminal, terminal_session). The gateway filters
+     * them out of tool snapshots when the host reports no terminals, and the
+     * tools' own execute guards refuse direct calls in that case.
+     */
+    requiresTerminal?: boolean;
     assessRisk?: (
         args: Record<string, unknown>,
         context: ToolExecutionContext

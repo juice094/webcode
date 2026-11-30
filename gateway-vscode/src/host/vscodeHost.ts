@@ -125,6 +125,7 @@ export function toLegacySecrets(store: SessionStore): SecretStorageLike {
 /** TerminalHost：本期为 vscode.window.createTerminal 直通（交付项 3）。 */
 export function createVscodeTerminalHost(): TerminalHost {
     return {
+        available: true,
         createTerminal: options => vscode.window.createTerminal(options)
     };
 }

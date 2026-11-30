@@ -76,7 +76,7 @@ function formatProjectRulesForPrompt(documents: ProjectRuleDocument[]): string {
 
     return [
         '# Project Rules',
-        'The following project-specific instructions were read from the VS Code workspace root. Follow them for this session.',
+        'The following project-specific instructions were read from the workspace root. Follow them for this session.',
         '',
         sections
     ].join('\n');

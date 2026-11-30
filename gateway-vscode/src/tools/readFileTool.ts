@@ -38,7 +38,7 @@ export const readFileTool: LocalTool = {
     serverId: 'internal',
     definition: {
         name: 'read_file',
-        description: 'Read a UTF-8 text file inside the current VS Code workspace, or a read-only built-in skill virtual path. ' +
+        description: 'Read a UTF-8 text file inside the current workspace, or a read-only built-in skill virtual path. ' +
             'Supports head, tail, start_line/end_line, and show_line_numbers to inspect code without shell commands. ' +
             'When path points to a PNG, JPEG, WebP, GIF, or PDF file, the file is delivered as a browser attachment instead of text; ' +
             'line selection arguments are rejected for those files.',

@@ -165,6 +165,11 @@ export interface PairingUI {
  * terminalSessionManager 内部的 shell integration 事件、输出采集、会话状态
  * 机一律不抽象。
  *
+ * available：宿主是否具备终端能力。网关装配层据此在工具快照/list_tools 中
+ * 过滤 requiresTerminal 的工具（run_in_terminal、terminal_session），工具的
+ * execute 路径也用同款标志兜底拒绝——无终端能力的宿主（headless/DSH）不再
+ * 把必败的工具暴露给模型。
+ *
  * 当前语义：VS Code 实现是 `vscode.window.createTerminal` 的直通
  * （terminalSessionManager.ts 原 62），options 构造（name/cwd/env/
  * shellPath/shellArgs/isTransient）保持现有代码不动。返回的 Terminal
@@ -175,6 +180,8 @@ export interface PairingUI {
  * 原 56 经 terminalSessionManager 间接到达）。
  */
 export interface TerminalHost {
+    /** 宿主是否具备终端能力；false 时终端工具不进工具快照，直调被守卫拒绝。 */
+    readonly available: boolean;
     createTerminal(options: vscode.TerminalOptions): vscode.Terminal;
 }
 
@@ -188,9 +195,10 @@ export interface GatewayHostServices {
     appRoot: string | undefined;
 }
 
-/** 终端宿主缺失时的占位实现：创建终端即报错（本期仅注入点可替换，不静默降级）。 */
+/** 终端宿主缺失时的占位实现：无终端能力（available=false），创建终端即报错（不静默降级）。 */
 export function createUnavailableTerminalHost(): TerminalHost {
     return {
+        available: false,
         createTerminal: () => {
             throw new Error('TerminalHost is not available in this host.');
         }

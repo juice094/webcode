@@ -198,13 +198,13 @@ function getInactiveSessionToolResponse(status: InactiveProtocolSessionStatus): 
   if (status === "invalid") {
     return {
       success: false,
-      error: "Session data is incomplete. Reconnect from VS Code to continue.",
+      error: "Session data is incomplete. Reconnect from the gateway host to continue.",
     };
   }
 
   return {
     success: false,
-    error: "No active session for this tab. Connect from VS Code to continue.",
+    error: "No active session for this tab. Connect from the gateway host to continue.",
   };
 }
 

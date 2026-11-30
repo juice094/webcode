@@ -11,6 +11,13 @@ export type ToolDefinitionSources = {
     context: ToolDefinitionContext;
     localTools: Map<string, LocalTool>;
     toolRouter: Map<string, RemoteToolRoute>;
+    /**
+     * Host terminal capability (host TerminalHost.available). false ⇒ tools
+     * marked requiresTerminal are excluded from the advertised tool list, so
+     * a terminal-less host never offers tools that can only fail. Undefined
+     * keeps the legacy unfiltered behavior.
+     */
+    terminalAvailable?: boolean;
 };
 
 function resolveLocalDefinition(sources: ToolDefinitionSources, tool: LocalTool): ToolDefinition {
@@ -27,9 +34,12 @@ export function findToolDefinition(sources: ToolDefinitionSources, name: string)
 }
 
 export function listToolDefinitions(sources: ToolDefinitionSources): ReturnType<typeof generateGroupedTools> {
+    const localTools = sources.terminalAvailable === false
+        ? new Map([...sources.localTools].filter(([, tool]) => tool.requiresTerminal !== true))
+        : sources.localTools;
     return generateGroupedTools(
         sources.toolRouter,
-        sources.localTools,
+        localTools,
         tool => resolveLocalDefinition(sources, tool)
     );
 }

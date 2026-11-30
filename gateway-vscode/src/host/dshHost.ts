@@ -10,9 +10,10 @@
  * - PairingUI：VS Code 用模态弹窗；headless 没有 UI，确认委托给 dsh 插件的
  *   loopback 审批桥（S3，pairingBridge 提供时），桥不可达/超时/畸形一律拒绝；
  *   无桥时退回 env 策略：默认拒绝，approve 仅供调试。通知类全部写日志。
- * - TerminalHost：本期不提供。terminalSessionManager 的 shell integration 订阅
- *   是 README §遗留 点名的延后项，createTerminal 直接抛错——
- *   与 createUnavailableTerminalHost 同语义，不静默降级。
+ * - TerminalHost：available=false（终端能力缺失，终端工具不进工具快照）。
+ *   terminalSessionManager 的 shell integration 订阅是 README §遗留 点名的
+ *   延后项，createTerminal 直接抛错——与 createUnavailableTerminalHost 同语义，
+ *   不静默降级。
  * - Logger：三级别原样写一行到注入的输出口（stderr 或文件），不加任何前缀——
  *   格式化全部在调用方，与 Logger 契约一致。
  *
@@ -231,11 +232,13 @@ export function createDshPairingUI(
 
 /**
  * 终端宿主本期不可用：terminalSessionManager 的 shell integration 事件订阅
- * 属 README §遗留 的延后项。抛错而非静默降级——调用方（run_in_terminal 等
- * 终端工具）会把错误原样回给模型，与 VS Code 缺终端宿主时的行为一致。
+ * 属 README §遗留 的延后项。available=false 使装配层把终端工具（run_in_terminal、
+ * terminal_session）挡在工具快照之外；createTerminal 抛错是直调路径的兜底——
+ * 与 createUnavailableTerminalHost 同语义，不静默降级。
  */
 export function createDshTerminalHost(): TerminalHost {
     return {
+        available: false,
         createTerminal: (): never => {
             throw new Error('TerminalHost is not available in the DSH headless host yet.');
         }

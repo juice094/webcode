@@ -17,7 +17,7 @@ export const attachFileTool: LocalTool = {
     serverId: 'internal',
     definition: {
         name: 'attach_file',
-        description: 'Deliver a file from the current VS Code workspace to the AI conversation as an attachment, ' +
+        description: 'Deliver a file from the current workspace to the AI conversation as an attachment, ' +
             'so its binary or non-text content reaches the model intact. ' +
             'Supports TXT, PNG, JPEG, WebP, GIF, and PDF files up to 20 MB.',
         inputSchema: {

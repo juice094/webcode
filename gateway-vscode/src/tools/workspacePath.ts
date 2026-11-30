@@ -25,7 +25,7 @@ export const WORKSPACE_COMMAND_PATH_DESCRIPTION =
 
 export type WorkspaceRootsInput = string | readonly string[] | null;
 
-/** Workspace folders a tool call may address: every VS Code workspace folder. */
+/** Workspace folders a tool call may address: every workspace folder of the gateway host. */
 export function getContextWorkspaceRoots(context: {
     workspaceRoot: string | null;
     workspaceRoots?: readonly string[];
@@ -55,7 +55,7 @@ export async function resolveWorkspaceRelativePath(
     const absolutePath = path.resolve(normalizedRoot, relativePath);
 
     if (!isAllowedPath(absolutePath, allowedDirectories)) {
-        throw new Error('path must stay inside the VS Code workspace.');
+        throw new Error('path must stay inside the workspace.');
     }
 
     return resolveExistingOrWritablePath(absolutePath, relativePath, normalizedRoot, allowedDirectories, options);
@@ -78,12 +78,12 @@ export async function resolveWorkspaceRelativeDirectory(
 
 function normalizeWorkspaceRoots(workspaceRoots: WorkspaceRootsInput): string[] {
     if (!workspaceRoots) {
-        throw new Error('A VS Code workspace folder is required for file operations.');
+        throw new Error('A workspace folder is required for file operations.');
     }
     const roots = (typeof workspaceRoots === 'string' ? [workspaceRoots] : [...workspaceRoots])
         .map(item => path.resolve(path.normalize(item)));
     if (roots.length === 0) {
-        throw new Error('A VS Code workspace folder is required for file operations.');
+        throw new Error('A workspace folder is required for file operations.');
     }
     return roots;
 }
@@ -127,7 +127,7 @@ async function resolveExistingOrWritablePath(
         return resolveRealWorkspacePath(realPath, normalizedRoot, allowedDirectories);
     } catch (error: unknown) {
         if (!hasErrorCode(error, 'ENOENT')) {
-            throw new Error('path could not be resolved inside the VS Code workspace.');
+            throw new Error('path could not be resolved inside the workspace.');
         }
         if (!options.forWrite) {
             throw new Error('path must point to an existing workspace path.');
@@ -147,7 +147,7 @@ function resolveRealWorkspacePath(
     allowedDirectories: string[]
 ): WorkspacePathResolution {
     if (!isAllowedPath(realPath, allowedDirectories)) {
-        throw new Error('path must stay inside the VS Code workspace.');
+        throw new Error('path must stay inside the workspace.');
     }
 
     const relativeBase = allowedDirectories.find(directory => isAllowedPath(realPath, [directory])) ?? normalizedRoot;
@@ -170,10 +170,10 @@ async function assertWritableParentAllowed(
 
     const realParent = await fs.realpath(parentDirectory).catch(() => null);
     if (!realParent) {
-        throw new Error('parent directory must exist inside the VS Code workspace.');
+        throw new Error('parent directory must exist inside the workspace.');
     }
     if (!isAllowedPath(realParent, allowedDirectories)) {
-        throw new Error('path must stay inside the VS Code workspace.');
+        throw new Error('path must stay inside the workspace.');
     }
 }
 
@@ -185,11 +185,11 @@ async function assertExistingAncestorAllowed(directoryPath: string, allowedDirec
             if (hasErrorCode(error, 'ENOENT')) {
                 return null;
             }
-            throw new Error('path could not be resolved inside the VS Code workspace.');
+            throw new Error('path could not be resolved inside the workspace.');
         });
         if (realPath) {
             if (!isAllowedPath(realPath, allowedDirectories)) {
-                throw new Error('path must stay inside the VS Code workspace.');
+                throw new Error('path must stay inside the workspace.');
             }
             return;
         }

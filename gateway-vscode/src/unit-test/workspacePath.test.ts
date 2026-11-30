@@ -54,7 +54,7 @@ suite('Multi-root workspace path resolution', () => {
         await withMultiRootWorkspace(async ({ parent, gatewayRoot, serverRoot }) => {
             await assert.rejects(
                 resolveWorkspaceRelativePath([gatewayRoot, serverRoot], '../../outside.txt', { forWrite: true }),
-                /path must stay inside the VS Code workspace/
+                /path must stay inside the workspace/
             );
             const escaped = parent.split(path.sep).join('/') + '/../outside.txt';
             await assert.rejects(

@@ -192,6 +192,7 @@ export class GatewayManager {
         return {
             localTools: this.localTools,
             toolRouter: this.toolRouter,
+            terminalAvailable: this.host.terminal.available,
             context: {
                 commandShellPath: this.commandShellPath,
                 commandExecutionMs: this.commandExecutionMs,
@@ -237,6 +238,7 @@ export class GatewayManager {
             commandDenyRules: this.commandDenyRules,
             commandAllowRules: this.commandAllowRules,
             commandRequireApproval: this.commandRequireApproval,
+            terminalAvailable: this.host.terminal.available,
             listTools: () => listToolDefinitions(this.toolDefinitionSources()),
             getToolDefinition: (name: string) => this.getToolDefinition(name)
         };

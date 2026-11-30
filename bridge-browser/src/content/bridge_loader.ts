@@ -53,20 +53,20 @@ type ReadHandshakeParamsResult =
 const I18N: Record<"en" | "zh", BridgeLoaderI18n> = {
   en: {
     invalidLinkParameters: "Invalid Link Parameters",
-    invalidLinkParametersBody: "This bridge link is no longer valid (launch codes are single-use and short-lived; the link may have been used or expired). Go back to VS Code, click webcode in the status bar, and connect again.",
+    invalidLinkParametersBody: "This bridge link is no longer valid (launch codes are single-use and short-lived; the link may have been used or expired). Go back to the gateway host and connect again.",
     extensionNotDetectedTitle: "❌ Extension Not Detected",
     extensionNotDetectedDesc: `Please ensure '${BRANDING.bridgeName}' extension is installed and enabled.`,
     connectedRedirecting: "✅ Connected! Redirecting...",
     connectionConflictTitle: "⚠️ Connection Conflict",
     connectionConflictBody: (port: number) =>
-      `VS Code (Port ${port}) is already connected to another tab.<br>Do you want to switch the connection here?`,
+      `The gateway (port ${port}) is already connected to another tab.<br>Do you want to switch the connection here?`,
     versionMismatchTitle: "Version Mismatch",
     browserBridgeOutdatedBody: (vscodeVersion: string, browserVersion: string) =>
-      `VS Code extension: ${vscodeVersion}<br>Browser bridge: ${browserVersion}<br>The browser bridge is older. For an isolated browser, return to VS Code and restart it; otherwise update the browser extension.`,
+      `Gateway extension: ${vscodeVersion}<br>Browser bridge: ${browserVersion}<br>The browser bridge is older. For an isolated browser, return to the gateway host and restart it; otherwise update the browser extension.`,
     vscodeExtensionOutdatedBody: (vscodeVersion: string, browserVersion: string) =>
-      `VS Code extension: ${vscodeVersion}<br>Browser bridge: ${browserVersion}<br>Update or reload the VS Code extension, then reconnect.`,
+      `Gateway extension: ${vscodeVersion}<br>Browser bridge: ${browserVersion}<br>Update or reload the gateway extension, then reconnect.`,
     protocolMismatchBody: (gatewayProtocol: string, browserProtocol: number) =>
-      `VS Code bridge protocol: ${gatewayProtocol}<br>Browser bridge protocol: ${browserProtocol}<br>Update the older extension. For an isolated browser, restart it from VS Code.`,
+      `Gateway bridge protocol: ${gatewayProtocol}<br>Browser bridge protocol: ${browserProtocol}<br>Update the older extension. For an isolated browser, restart it from the gateway host.`,
     connectHere: "Yes, Connect Here",
     switchingConnection: "Switching connection...",
     connectionFailed: (message: string) => `Connection Failed: ${message}`,
@@ -74,19 +74,19 @@ const I18N: Record<"en" | "zh", BridgeLoaderI18n> = {
   },
   zh: {
     invalidLinkParameters: "链接参数无效",
-    invalidLinkParametersBody: "此连接链接已失效（启动码为一次性且短时有效，可能已被使用或过期）。请回到 VS Code，点击状态栏中的 webcode 重新发起连接。",
+    invalidLinkParametersBody: "此连接链接已失效（启动码为一次性且短时有效，可能已被使用或过期）。请回到网关宿主重新发起连接。",
     extensionNotDetectedTitle: "❌ 未检测到扩展",
     extensionNotDetectedDesc: `请确认已安装并启用 “${BRANDING.bridgeName}” 浏览器扩展。`,
     connectedRedirecting: "✅ 已连接，正在跳转...",
     connectionConflictTitle: "⚠️ 连接冲突",
-    connectionConflictBody: (port: number) => `VS Code（端口 ${port}）当前已连接到另一个标签页。<br>要切换到这个页面吗？`,
+    connectionConflictBody: (port: number) => `网关（端口 ${port}）当前已连接到另一个标签页。<br>要切换到这个页面吗？`,
     versionMismatchTitle: "版本不一致",
     browserBridgeOutdatedBody: (vscodeVersion: string, browserVersion: string) =>
-      `VS Code 扩展：${vscodeVersion}<br>浏览器桥接：${browserVersion}<br>浏览器桥接版本较旧。如果使用隔离浏览器，请回到 VS Code 重启隔离浏览器；否则请更新浏览器扩展。`,
+      `网关扩展：${vscodeVersion}<br>浏览器桥接：${browserVersion}<br>浏览器桥接版本较旧。如果使用隔离浏览器，请回到网关宿主重启隔离浏览器；否则请更新浏览器扩展。`,
     vscodeExtensionOutdatedBody: (vscodeVersion: string, browserVersion: string) =>
-      `VS Code 扩展：${vscodeVersion}<br>浏览器桥接：${browserVersion}<br>请更新或重新加载 VS Code 扩展，然后重新连接。`,
+      `网关扩展：${vscodeVersion}<br>浏览器桥接：${browserVersion}<br>请更新或重新加载网关扩展，然后重新连接。`,
     protocolMismatchBody: (gatewayProtocol: string, browserProtocol: number) =>
-      `VS Code 桥接协议：${gatewayProtocol}<br>浏览器桥接协议：${browserProtocol}<br>请更新较旧的一端；隔离浏览器请从 VS Code 中重启。`,
+      `网关桥接协议：${gatewayProtocol}<br>浏览器桥接协议：${browserProtocol}<br>请更新较旧的一端；隔离浏览器请从网关宿主中重启。`,
     connectHere: "是的，连接到这里",
     switchingConnection: "正在切换连接...",
     connectionFailed: (message: string) => `连接失败：${message}`,

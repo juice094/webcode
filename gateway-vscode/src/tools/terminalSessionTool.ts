@@ -1,8 +1,10 @@
 import type { LocalTool } from './types';
 import { jsonResult } from './result';
+import { terminalCapabilityUnavailable } from './terminalCapability';
 
 export const terminalSessionTool: LocalTool = {
     serverId: 'internal',
+    requiresTerminal: true,
     definition: {
         name: 'terminal_session',
         description: 'Manage terminal sessions created by run_in_terminal: list sessions, read recent output, interrupt commands, or close terminals.',
@@ -69,6 +71,10 @@ export const terminalSessionTool: LocalTool = {
         }
     },
     async execute(args, context) {
+        const unavailable = terminalCapabilityUnavailable(context);
+        if (unavailable) {
+            return unavailable;
+        }
         if (args.action === 'list') {
             return jsonResult(context.terminalSessionManager.listSessions());
         }

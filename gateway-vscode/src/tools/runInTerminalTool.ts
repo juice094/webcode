@@ -16,12 +16,14 @@ import {
 } from '../servers/terminalProfiles';
 import { getErrorMessage } from '../gateway/errorUtils';
 import { assessCommandToolRisk } from '../servers/commandToolRisk';
+import { terminalCapabilityUnavailable } from './terminalCapability';
 
 export const runInTerminalTool: LocalTool = {
     serverId: 'internal',
+    requiresTerminal: true,
     definition: {
         name: 'run_in_terminal',
-        description: 'Run a command in a real visible VS Code integrated terminal.',
+        description: 'Run a command in a real visible terminal on the gateway host.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -40,8 +42,12 @@ export const runInTerminalTool: LocalTool = {
         return (await resolveRunInTerminalRequest(args, context)).risk;
     },
     async execute(args, context) {
+        const unavailable = terminalCapabilityUnavailable(context);
+        if (unavailable) {
+            return unavailable;
+        }
         if (!context.workspaceRoot) {
-            return errorResult('Security Error: A VS Code workspace folder is required to run terminal commands.');
+            return errorResult('Security Error: A workspace folder is required to run terminal commands.');
         }
 
         try {
@@ -96,7 +102,7 @@ async function resolveRunInTerminalRequest(
         throw new Error('Parameter "cwd" has been removed. Use workspace-relative "path" instead.');
     }
     if (!context.workspaceRoot) {
-        throw new Error('A VS Code workspace folder is required to run terminal commands.');
+        throw new Error('A workspace folder is required to run terminal commands.');
     }
 
     const commandLine = normalizeShellCommand(args.command);
@@ -144,9 +150,9 @@ function createRunInTerminalDefinition(commandShellPath?: string): ToolDefinitio
     return {
         name: 'run_in_terminal',
         description: [
-            'Run a command in a real visible VS Code integrated terminal.',
+            'Run a command in a real visible terminal on the gateway host.',
             'Returns a session_id immediately; use terminal_session to read captured output or interrupt it later.',
-            'Command output and exit codes are captured when VS Code shell integration is available.',
+            'Command output and exit codes are captured when the terminal reports shell integration.',
             'Use Git Bash/POSIX syntax with git-bash, and PowerShell syntax with pwsh or powershell.',
             'Available terminal profiles:',
             describeTerminalProfiles(profiles)
@@ -174,6 +180,6 @@ function describeRunInTerminalPolicy(commandShellPath?: string): string {
         configuredCommandShellPath: commandShellPath
     });
 
-    return `Policy: Choose one of the supported VS Code terminal profiles.\n${describeTerminalProfiles(profiles)}`;
+    return `Policy: Choose one of the supported terminal profiles.\n${describeTerminalProfiles(profiles)}`;
 }
 

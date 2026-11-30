@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extensionDescription": {
-    "message": "Connect Web AI to local VS Code.",
+    "message": "Connect Web AI to a local gateway.",
     "description": "Short extension description"
   }
 }

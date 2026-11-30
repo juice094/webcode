@@ -53,7 +53,7 @@ export async function resolveWorkspacePath(
     options: WorkspacePathOptions = {}
 ): Promise<string> {
     if (!workspaceRoot) {
-        throw new Error('A VS Code workspace folder is required for file operations.');
+        throw new Error('A workspace folder is required for file operations.');
     }
     if (typeof requestedPath !== 'string' || requestedPath.trim() === '') {
         throw new Error('path must be a non-empty string.');
@@ -454,6 +454,6 @@ function assertAllowedPath(absolutePath: string, allowedDirectories: string[]): 
     ));
 
     if (!allowed) {
-        throw new Error(`Access denied: path must stay inside the VS Code workspace (${allowedDirectories[0]}).`);
+        throw new Error(`Access denied: path must stay inside the workspace (${allowedDirectories[0]}).`);
     }
 }

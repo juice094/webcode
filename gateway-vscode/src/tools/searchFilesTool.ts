@@ -25,7 +25,7 @@ export const searchFilesTool: LocalTool = {
     definition: {
         name: 'search_files',
         description: [
-            'Search file names and relative paths inside the current VS Code workspace, ordered by path.',
+            'Search file names and relative paths inside the current workspace, ordered by path.',
             'Use this to find a file before reading or editing it.',
             'Backed by ripgrep when available and follows ripgrep default ignore behavior, so .gitignore/.ignore/.rgignore may hide files.',
             'Git metadata directories are always skipped.'

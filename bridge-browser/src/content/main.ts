@@ -200,7 +200,7 @@ function applySyncedSiteConfig(siteId: string, sites: SyncedAiSite[]): void {
   domToolTurns.reset();
   networkCapture.reset();
   followUpWork.reset();
-  console.log(`${BRANDING.productName}: Site '${siteId}' is not configured in VS Code. Idle.`);
+  console.log(`${BRANDING.productName}: Site '${siteId}' is not configured in the gateway. Idle.`);
 }
 
 function resetCurrentSite(): void {
@@ -336,7 +336,7 @@ function runMainLoop() {
   networkCapture.flushReadyTurn();
   if (networkCapture.shouldSuppressDomCapture()) { return; }
 
-  // UI 层统一按 VS Code 下发的选择器定位最新响应块和其中的 JSON 代码块。
+  // UI 层统一按网关下发的选择器定位最新响应块和其中的 JSON 代码块。
   const latestCodeBlocks = UI.getLatestResponseCodeBlocks(DOM);
   if (!latestCodeBlocks) { return; }
 
@@ -497,7 +497,7 @@ const observer = new MutationObserver(() => {
 });
 
 /**
- * 启动页面观察，并在首次确认 VS Code 网关已连接后主动运行一次主循环。
+ * 启动页面观察，并在首次确认网关已连接后主动运行一次主循环。
  *
  * 观察者只负责之后的 DOM 变化；如果 content script 注入时页面上已经有工具调用，或者连接
  * 状态是在注入后才返回的，页面可能不会再产生新的 DOM 事件。因此 GET_STATUS 成功后需要

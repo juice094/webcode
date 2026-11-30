@@ -79,10 +79,10 @@ export async function handleHandshake(
   }
   const session = redemption.session;
   if (session.vscodeExtensionVersion !== params.browserExtensionVersion) {
-    return { success: false, error: "VS Code and browser extension versions do not match." };
+    return { success: false, error: "Gateway and browser extension versions do not match." };
   }
   if (session.bridgeProtocolVersion !== BRIDGE_PROTOCOL_VERSION) {
-    return { success: false, error: "VS Code and browser bridge protocol versions do not match." };
+    return { success: false, error: "Gateway and browser bridge protocol versions do not match." };
   }
 
   await bindSession(tabId, {
@@ -273,7 +273,7 @@ export type RequestConnectionResult =
 
 /**
  * Pairing without the /bridge page: ask the gateway for a launch code, redeem it
- * and bind this tab directly. The gateway shows a modal in VS Code, so this call
+ * and bind this tab directly. The gateway host asks the user to confirm, so this call
  * deliberately has no client deadline: the user may take a while to answer.
  */
 export async function requestBridgeConnection(
@@ -291,7 +291,7 @@ export async function requestBridgeConnection(
       }),
     });
   } catch {
-    return { success: false, error: "Could not reach the VS Code gateway.", code: "unreachable" };
+    return { success: false, error: "Could not reach the gateway.", code: "unreachable" };
   }
 
   if (!response.ok) {
@@ -322,7 +322,7 @@ export async function requestBridgeConnection(
   if (session.bridgeProtocolVersion !== BRIDGE_PROTOCOL_VERSION) {
     return {
       success: false,
-      error: "VS Code and browser bridge protocol versions do not match.",
+      error: "Gateway and browser bridge protocol versions do not match.",
       code: "version-mismatch",
     };
   }

@@ -72,7 +72,7 @@ export function normalizeRedeemedBridgeSession(value: unknown): RedeemedBridgeSe
 export function getBridgeRedemptionError(value: unknown): string {
   return isRecord(value) && typeof value.error === "string" && value.error.trim()
     ? value.error
-    : "Bridge code expired or already used. Launch the site again from VS Code.";
+    : "Bridge code expired or already used. Launch the site again from the gateway host.";
 }
 
 function normalizeOptionalTimeout(value: unknown): number | undefined {

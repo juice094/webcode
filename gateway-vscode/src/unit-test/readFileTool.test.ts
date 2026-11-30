@@ -343,7 +343,7 @@ suite('Read File Tool', () => {
             } catch (error: unknown) {
                 const message = error instanceof Error ? error.message : String(error);
 
-                assert.match(message, /path must stay inside the VS Code workspace/);
+                assert.match(message, /path must stay inside the workspace/);
                 assert.ok(!message.includes(tempDir));
             }
         } finally {

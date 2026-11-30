@@ -35,7 +35,7 @@ export const readFilesTool: LocalTool = {
     serverId: 'internal',
     definition: {
         name: 'read_files',
-        description: 'Read several UTF-8 text files from the current VS Code workspace in one call. ' +
+        description: 'Read several UTF-8 text files from the current workspace in one call. ' +
             'Returns one result entry per path (content or error) in structuredContent.results; ' +
             'a failed path never aborts the remaining reads. ' +
             'Supports head, tail, start_line/end_line, and show_line_numbers, applied to every file. ' +

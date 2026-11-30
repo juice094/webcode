@@ -14,7 +14,7 @@
     <div id="connectedView" class="hidden">
       <div class="connected-stack">
         <div class="card status-card">
-          <p id="connectedText" class="connection-label">✅ Connected to VS Code</p>
+          <p id="connectedText" class="connection-label">✅ Connected to the gateway</p>
           <p class="status-meta">
             <span id="portLabel">Port</span>:
             <span id="portDisplay">-</span>
@@ -91,7 +91,7 @@
       <div class="disconnected-stack">
         <div class="card status-card checking">
           <p id="checkingTitle" class="connection-label checking">
-            Checking VS Code connection...
+            Checking gateway connection...
           </p>
         </div>
       </div>
@@ -101,7 +101,7 @@
       <div class="disconnected-stack">
         <div id="disconnectedStatusCard" class="card status-card disconnected">
           <p id="disconnectedTitle" class="connection-label disconnected">
-            🔴 Disconnected from VS Code
+            🔴 Disconnected from the gateway
           </p>
         </div>
 
@@ -111,44 +111,42 @@
 
         <div id="discoveredCard" class="card discovered-card">
           <p class="section-title"><span id="discoveredTitle">Workspaces</span></p>
-          <p id="discoveredHint" class="preset-hint">Pick a running VS Code workspace.</p>
+          <p id="discoveredHint" class="preset-hint">Pick a running gateway workspace.</p>
           <div id="discoveredList" class="discovered-list"></div>
           <button id="rescanGatewaysBtn" class="btn secondary" type="button">Rescan</button>
           <p id="discoveredStatus" class="preset-hint" role="status"></p>
         </div>
 
         <p id="suspendedHint" class="card suspended-hint hidden">
-          The VS Code connection is paused on this page. Return to the connected site to resume automatically.
+          The gateway connection is paused on this page. Return to the connected site to resume automatically.
         </p>
 
         <div id="expiredCard" class="expired-card hidden">
           <p class="section-title">
-            <span id="expiredActionTitle">Reconnect from VS Code</span>
+            <span id="expiredActionTitle">Reconnect from the gateway host</span>
           </p>
           <p id="expiredActionDesc" class="expired-desc">
-            The VS Code gateway may have stopped after inactivity. In VS Code, click webcode in the status bar,
-            start the service, then launch the site again.
+            The gateway may have stopped after inactivity. Start the gateway on its host,
+            then launch the site again.
           </p>
         </div>
 
         <div id="installCard" class="install-card">
           <div class="install-section installed-action-card">
             <p class="section-title">
-              <span id="installedTitle">VS Code extension installed?</span>
+              <span id="installedTitle">Gateway installed?</span>
             </p>
             <p id="installedDesc" class="install-desc">
-              Click
-              <strong class="brand-emphasis">webcode</strong> in VS
-              Code Status Bar (bottom right) and follow the steps to launch.
+              Start the gateway on its host and follow the steps to launch.
             </p>
           </div>
 
           <div class="install-section marketplace-card">
             <p class="section-title">
-              <span id="notInstalledTitle">VS Code extension not installed?</span>
+              <span id="notInstalledTitle">Gateway not installed?</span>
             </p>
             <p id="marketplaceHint" class="marketplace-hint">
-              Search in VS Code Marketplace:
+              Search your host's extension marketplace for:
             </p>
             <p class="marketplace-query">webcode gateway</p>
           </div>
