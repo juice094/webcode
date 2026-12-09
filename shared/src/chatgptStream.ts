@@ -37,7 +37,10 @@ interface JsonObjectScanState {
 }
 
 const DEFAULT_MAX_MESSAGE_CHARS = 256_000;
-const JSON_FENCE_RE = /```(?:json)?[ \t]*\r?\n([\s\S]*?)```/gi;
+const JSON_FENCE_OPEN_RE = /```(?:json)?[ \t]*\r?\n/gi;
+const JSON_FENCE_TOKEN_RE = /```/g;
+/** 单个围栏块内「尝试作闭围栏」的解析次数上限：防病态长文 O(n²)，超限回退首围栏。 */
+const MAX_FENCE_PARSE_ATTEMPTS = 16;
 
 export class ChatGptEventStreamDecoder {
   private readonly capturedMessages = new Map<string, CapturedMessageState>();
@@ -253,13 +256,58 @@ export class ChatGptEventStreamDecoder {
 }
 
 export function extractToolCallTextCandidates(text: string): string[] {
-  const fencedCandidates = Array.from(text.matchAll(JSON_FENCE_RE))
-    .map((match) => match[1]?.trim() ?? "")
+  const fencedCandidates = extractFencedJsonBlocks(text)
     .filter((candidate) => candidate.includes("mcp_action"));
   if (fencedCandidates.length > 0) {
     return fencedCandidates;
   }
   return extractBareJsonObjects(text).filter((candidate) => candidate.includes("mcp_action"));
+}
+
+/**
+ * 围栏感知提取：工具调用参数内嵌 ``` 不再截断 JSON（2026-12-09 修复——此前非贪婪
+ * 正则在参数内首个围栏处收块，含代码块/行内围栏的参数必产生截断 JSON）。
+ *
+ * 语义：对每个开围栏，按出现顺序尝试后续围栏位置作闭围栏，取第一个内容
+ * JSON.parse 成功的位置；全部失败则回退「首个围栏即闭围栏」的旧截断行为
+ * （下游 jsonRepair 的输入形态不变）。单块尝试次数有界（MAX_FENCE_PARSE_ATTEMPTS）。
+ */
+function extractFencedJsonBlocks(text: string): string[] {
+  const blocks: string[] = [];
+  JSON_FENCE_OPEN_RE.lastIndex = 0;
+  let open: RegExpExecArray | null;
+  while ((open = JSON_FENCE_OPEN_RE.exec(text)) !== null) {
+    const contentStart = open.index + open[0].length;
+    const close = findClosingFence(text, contentStart);
+    if (!close) {
+      continue;
+    }
+    blocks.push(text.slice(contentStart, close.start).trim());
+    JSON_FENCE_OPEN_RE.lastIndex = close.end;
+  }
+  return blocks;
+}
+
+function findClosingFence(text: string, from: number): { start: number; end: number } | null {
+  JSON_FENCE_TOKEN_RE.lastIndex = from;
+  let first: { start: number; end: number } | null = null;
+  let attempts = 0;
+  let match: RegExpExecArray | null;
+  while ((match = JSON_FENCE_TOKEN_RE.exec(text)) !== null && attempts < MAX_FENCE_PARSE_ATTEMPTS) {
+    const candidate = text.slice(from, match.index);
+    attempts += 1;
+    first ??= { start: match.index, end: JSON_FENCE_TOKEN_RE.lastIndex };
+    if (!candidate.includes("mcp_action")) {
+      continue;
+    }
+    try {
+      JSON.parse(candidate);
+      return { start: match.index, end: JSON_FENCE_TOKEN_RE.lastIndex };
+    } catch {
+      // 截断位置不对：继续尝试下一个围栏。
+    }
+  }
+  return first;
 }
 
 function extractBareJsonObjects(text: string): string[] {

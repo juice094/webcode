@@ -81,6 +81,53 @@ suite('ChatGPT event stream capture', () => {
         assert.deepStrictEqual(extractToolCallTextCandidates(`${call}\n${call}`), [call, call]);
         assert.deepStrictEqual(extractToolCallTextCandidates(`before\n\`\`\`json\n${call}\n\`\`\``), [call]);
     });
+
+    test('arguments containing fenced code blocks no longer truncate the JSON', () => {
+        const call = JSON.stringify({
+            arguments: { path: 'doc.md', content: '# Title\n\n```js\nconsole.log(1);\n```\n\ntail' },
+            mcp_action: 'call',
+            name: 'write_file',
+            purpose: 'Write a doc',
+        });
+        const text = `intro\n\`\`\`json\n${call}\n\`\`\``;
+        const candidates = extractToolCallTextCandidates(text);
+        assert.deepStrictEqual(candidates, [call], '含行首围栏的参数必须整块提取');
+        const parsed: unknown = JSON.parse(candidates[0]);
+        assert.ok(isRecord(parsed));
+        assert.strictEqual((parsed.arguments as Record<string, unknown>).content,
+            '# Title\n\n```js\nconsole.log(1);\n```\n\ntail');
+    });
+
+    test('arguments containing inline fences no longer truncate the JSON', () => {
+        const call = JSON.stringify({
+            arguments: { command: 'echo `x` && echo ```tag``` done' },
+            mcp_action: 'call',
+            name: 'execute_command',
+            purpose: 'Run',
+        });
+        const text = `\`\`\`json\n${call}\n\`\`\``;
+        assert.deepStrictEqual(extractToolCallTextCandidates(text), [call]);
+    });
+
+    test('multiple fenced blocks with embedded fences stay separated', () => {
+        const call1 = JSON.stringify({
+            arguments: { content: 'a\n```\nb\n```\nc' },
+            mcp_action: 'call',
+            name: 'write_file',
+            purpose: 'First',
+        });
+        const call2 = createToolCall();
+        const text = `\`\`\`json\n${call1}\n\`\`\`\nmid\n\`\`\`json\n${call2}\n\`\`\``;
+        assert.deepStrictEqual(extractToolCallTextCandidates(text), [call1, call2]);
+    });
+
+    test('unparseable fenced content keeps legacy first-fence truncation input', () => {
+        const text = '```json\n{"mcp_action":"call","arguments":{"x":"a\n```\nnot json at all\n```';
+        const candidates = extractToolCallTextCandidates(text);
+        assert.strictEqual(candidates.length, 1);
+        assert.ok(candidates[0].includes('mcp_action'), '回退形态须保留旧截断输入供下游修复');
+        assert.throws(() => JSON.parse(candidates[0]), '旧截断行为本身不可解析');
+    });
 });
 
 function buildCompletedStream(deltas: readonly string[]): string {
