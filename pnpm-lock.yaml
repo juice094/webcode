@@ -56,7 +56,7 @@ importers:
     devDependencies:
       '@crxjs/vite-plugin':
         specifier: 2.7.1
-        version: 2.7.1(vite@6.4.5(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1))
+        version: 2.7.1(vite@6.4.6(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1))
       '@types/chrome':
         specifier: ^0.3.5
         version: 0.3.5
@@ -67,8 +67,8 @@ importers:
         specifier: ^5.3.0
         version: 5.9.3
       vite:
-        specifier: ^6.4.4
-        version: 6.4.5(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1)
+        specifier: ^6.4.6
+        version: 6.4.6(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1)
 
   evals:
     devDependencies:
@@ -716,6 +716,7 @@ packages:
   '@secretlint/secretlint-rule-preset-recommend@10.2.2':
     resolution: {integrity: sha512-K3jPqjva8bQndDKJqctnGfwuAxU2n9XNCPtbXVI5JvC7FnQiNg/yWlQPbMUlBXtBoBGFYp08A94m6fvtc9v+zA==}
     engines: {node: '>=20.0.0'}
+    deprecated: Built into secretlint v14 and later. Remove this package; the rule id still works. https://github.com/secretlint/secretlint/blob/HEAD/docs/rules/preset-recommend.md
 
   '@secretlint/source-creator@10.2.2':
     resolution: {integrity: sha512-h6I87xJfwfUTgQ7irWq7UTdq/Bm1RuQ/fYhA3dtTIAop5BwSFmZyrchph4WcoEvbN460BWKmk4RYSvPElIIvxw==}
@@ -2645,8 +2646,8 @@ packages:
     resolution: {integrity: sha512-Ck0EJbAGxHwprkzFO966t4/5QkRuzh+/I1RxhLgUKKwEn+Cd8NwM60mE3AqBZg5gYODoXW0EFsQvbZjRlvdqbg==}
     engines: {node: '>=4'}
 
-  vite@6.4.5:
-    resolution: {integrity: sha512-4enwjFfi4IwtEh0w+jPzpLVOFQiPHmmzPxcHXQOyEur47o6u0jE573DmGpjA+7irXoMLYRZD5ZaFUEneS3abPg==}
+  vite@6.4.6:
+    resolution: {integrity: sha512-RtsraAwEG68idOA6iUOoIpOlcSKROnf815aIq9qHTSrDNpLoBrBa12suyfcEd8qn0xwOVQI1Yhm1GbmTjF600A==}
     engines: {node: ^18.0.0 || ^20.0.0 || >=22.0.0}
     hasBin: true
     peerDependencies:
@@ -2901,7 +2902,7 @@ snapshots:
 
   '@bcoe/v8-coverage@1.0.2': {}
 
-  '@crxjs/vite-plugin@2.7.1(vite@6.4.5(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1))':
+  '@crxjs/vite-plugin@2.7.1(vite@6.4.6(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1))':
     dependencies:
       '@webcomponents/custom-elements': 1.6.0
       acorn-walk: 8.3.5
@@ -2917,7 +2918,7 @@ snapshots:
       rollup: 2.80.0
       rxjs: 7.5.7
       tinyglobby: 0.2.17
-      vite: 6.4.5(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1)
+      vite: 6.4.6(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -5274,7 +5275,7 @@ snapshots:
 
   version-range@4.15.0: {}
 
-  vite@6.4.5(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1):
+  vite@6.4.6(@types/node@20.19.43)(terser@5.51.2)(yaml@2.9.1):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
