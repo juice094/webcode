@@ -6,12 +6,15 @@ import type { Server as HttpServer } from 'http';
 import type { AddressInfo } from 'net';
 import { BRIDGE_PROTOCOL_VERSION } from '@webcode/shared';
 
-import { BRIDGE_EXTENSION_ORIGIN } from '../gateway/bridgeRoute';
+import type { SessionRootBinding } from '../extension/sessionToken';
+import { BRIDGE_EXTENSION_ORIGIN, createWorkspaceId } from '../gateway/bridgeRoute';
 import {
     PING_SCHEMA_VERSION,
     SESSION_REQUEST_LIMIT_PER_MINUTE,
     registerPairingRoutes,
-    type PairingRoutesOptions
+    type PairingRequestEvent,
+    type PairingRoutesOptions,
+    type SessionRequestPrompt
 } from '../gateway/pairingRoutes';
 import type { ResolvedAiSiteConfig } from '../platforms';
 
@@ -31,6 +34,7 @@ const SITE: ResolvedAiSiteConfig = {
 };
 const OTHER_SITE: ResolvedAiSiteConfig = { ...SITE, id: 'other', name: 'Other', address: 'https://other.example/' };
 const WORKSPACE_ROOT = path.join(os.tmpdir(), 'webcode-pairing-workspace');
+const SECOND_WORKSPACE_ROOT = path.join(os.tmpdir(), 'webcode-pairing-secondary');
 const CODE_TTL_MS = 120_000;
 
 suite('Gateway pairing routes', () => {
@@ -55,8 +59,13 @@ suite('Gateway pairing routes', () => {
                 'sessionActive',
                 'sessionCount',
                 'workspaceId',
-                'workspaceName'
+                'workspaceName',
+                'workspaces'
             ]);
+            assert.deepStrictEqual(body.workspaces, [{
+                workspaceId: createWorkspaceId(WORKSPACE_ROOT),
+                workspaceName: path.basename(WORKSPACE_ROOT)
+            }]);
 
             const raw = JSON.stringify(body);
             assert.ok(!raw.includes(WORKSPACE_ROOT), 'ping must not expose the workspace path');
@@ -67,12 +76,41 @@ suite('Gateway pairing routes', () => {
         }
     });
 
+    test('ping lists every licensed workspace as basename + id in stable field order', async () => {
+        const server = await startPairingServer({
+            getWorkspaceRoots: () => [WORKSPACE_ROOT, SECOND_WORKSPACE_ROOT]
+        });
+
+        try {
+            const body = await (await fetch(`${server.baseUrl}/v1/ping`)).json() as Record<string, unknown>;
+            assert.deepStrictEqual(Object.keys(body), [
+                'schema',
+                'product',
+                'bridgeProtocolVersion',
+                'workspaceName',
+                'workspaceId',
+                'port',
+                'sessionActive',
+                'sessionCount',
+                'workspaces'
+            ]);
+            assert.deepStrictEqual(body.workspaces, [
+                { workspaceId: createWorkspaceId(WORKSPACE_ROOT), workspaceName: path.basename(WORKSPACE_ROOT) },
+                { workspaceId: createWorkspaceId(SECOND_WORKSPACE_ROOT), workspaceName: path.basename(SECOND_WORKSPACE_ROOT) }
+            ]);
+            assert.ok(!JSON.stringify(body).includes(os.tmpdir()), 'ping must never leak absolute root paths');
+        } finally {
+            await closeServer(server.httpServer);
+        }
+    });
+
     test('ping reports a null workspace name when no folder is open', async () => {
-        const server = await startPairingServer({ getWorkspaceRoot: () => null });
+        const server = await startPairingServer({ getWorkspaceRoot: () => null, getWorkspaceRoots: () => [] });
 
         try {
             const body = await (await fetch(`${server.baseUrl}/v1/ping`)).json() as Record<string, unknown>;
             assert.strictEqual(body.workspaceName, null);
+            assert.deepStrictEqual(body.workspaces, []);
         } finally {
             await closeServer(server.httpServer);
         }
@@ -158,7 +196,11 @@ suite('Gateway pairing routes', () => {
             assert.strictEqual(body.bridgeCode, 'stub-bridge-code');
             assert.strictEqual(body.targetUrl, 'https://chatgpt.com/');
             assert.strictEqual(body.expiresInMs, CODE_TTL_MS);
-            assert.deepStrictEqual(server.issued, [{ siteId: SITE.id, targetUrl: 'https://chatgpt.com/' }]);
+            assert.deepStrictEqual(server.issued, [{
+                siteId: SITE.id,
+                targetUrl: 'https://chatgpt.com/',
+                binding: { primaryRoot: WORKSPACE_ROOT, allowedRoots: [WORKSPACE_ROOT] }
+            }]);
             assert.strictEqual(server.prompts.length, 1);
             assert.strictEqual(server.prompts[0].requestOrigin, 'https://chatgpt.com');
             assert.strictEqual(server.prompts[0].workspaceName, path.basename(WORKSPACE_ROOT));
@@ -183,7 +225,7 @@ suite('Gateway pairing routes', () => {
     });
 
     test('refuses to pair when no workspace folder is open', async () => {
-        const server = await startPairingServer({ getWorkspaceRoot: () => null });
+        const server = await startPairingServer({ getWorkspaceRoot: () => null, getWorkspaceRoots: () => [] });
 
         try {
             const response = await postPairing(server.baseUrl, { requestOrigin: SITE.address });
@@ -191,6 +233,103 @@ suite('Gateway pairing routes', () => {
             assert.deepStrictEqual(await response.json(), { error: 'no-workspace' });
             assert.strictEqual(server.issued.length, 0);
             assert.strictEqual(server.prompts.length, 0, 'no prompt without a workspace to pair with');
+        } finally {
+            await closeServer(server.httpServer);
+        }
+    });
+
+    test('seals the primary root binding by default and exposes full paths to approval', async () => {
+        const server = await startPairingServer({
+            getWorkspaceRoots: () => [WORKSPACE_ROOT, SECOND_WORKSPACE_ROOT]
+        });
+
+        try {
+            const response = await postPairing(server.baseUrl, { requestOrigin: SITE.address });
+            assert.strictEqual(response.status, 200);
+            const expectedBinding = { primaryRoot: WORKSPACE_ROOT, allowedRoots: [WORKSPACE_ROOT] };
+            assert.deepStrictEqual(server.issued, [{
+                siteId: SITE.id,
+                targetUrl: 'https://chatgpt.com/',
+                binding: expectedBinding
+            }]);
+            assert.strictEqual(server.prompts[0].workspaceRoot, WORKSPACE_ROOT);
+            assert.deepStrictEqual(server.prompts[0].allowedRoots, [WORKSPACE_ROOT]);
+            assert.deepStrictEqual(server.prompts[0].workspaceNames, [path.basename(WORKSPACE_ROOT)]);
+            assert.strictEqual(server.events[0].workspaceRoot, WORKSPACE_ROOT);
+            assert.deepStrictEqual(server.events[0].allowedRoots, [WORKSPACE_ROOT]);
+        } finally {
+            await closeServer(server.httpServer);
+        }
+    });
+
+    test('pairs a requested workspaceId and seals multi-root bindings when requested', async () => {
+        const server = await startPairingServer({
+            getWorkspaceRoots: () => [WORKSPACE_ROOT, SECOND_WORKSPACE_ROOT]
+        });
+        const secondaryId = createWorkspaceId(SECOND_WORKSPACE_ROOT);
+
+        try {
+            const single = await postPairing(server.baseUrl, {
+                requestOrigin: SITE.address,
+                workspaceId: secondaryId
+            });
+            assert.strictEqual(single.status, 200);
+            assert.deepStrictEqual(server.issued[0].binding, {
+                primaryRoot: SECOND_WORKSPACE_ROOT,
+                allowedRoots: [SECOND_WORKSPACE_ROOT]
+            });
+            assert.strictEqual(server.prompts[0].workspaceName, path.basename(SECOND_WORKSPACE_ROOT));
+            assert.strictEqual(server.prompts[0].workspaceRoot, SECOND_WORKSPACE_ROOT);
+
+            const multi = await postPairing(server.baseUrl, {
+                requestOrigin: SITE.address,
+                workspaceId: secondaryId,
+                workspaceIds: [secondaryId, createWorkspaceId(WORKSPACE_ROOT)]
+            });
+            assert.strictEqual(multi.status, 200);
+            assert.deepStrictEqual(server.issued[1].binding, {
+                primaryRoot: SECOND_WORKSPACE_ROOT,
+                allowedRoots: [SECOND_WORKSPACE_ROOT, WORKSPACE_ROOT]
+            });
+            assert.deepStrictEqual(server.prompts[1].workspaceNames, [
+                path.basename(SECOND_WORKSPACE_ROOT),
+                path.basename(WORKSPACE_ROOT)
+            ]);
+        } finally {
+            await closeServer(server.httpServer);
+        }
+    });
+
+    test('rejects an unknown workspaceId with 409 without prompting or issuing a code', async () => {
+        const server = await startPairingServer({
+            getWorkspaceRoots: () => [WORKSPACE_ROOT, SECOND_WORKSPACE_ROOT]
+        });
+
+        try {
+            const response = await postPairing(server.baseUrl, {
+                requestOrigin: SITE.address,
+                workspaceId: createWorkspaceId(path.join(os.tmpdir(), 'unlicensed-root'))
+            });
+            assert.strictEqual(response.status, 409);
+            assert.deepStrictEqual(await response.json(), { error: 'unknown-workspace' });
+            assert.strictEqual(server.prompts.length, 0);
+            assert.strictEqual(server.issued.length, 0);
+            assert.strictEqual(server.events.length, 0);
+        } finally {
+            await closeServer(server.httpServer);
+        }
+    });
+
+    test('rejects malformed workspaceId values with 400', async () => {
+        const server = await startPairingServer({});
+
+        try {
+            for (const workspaceId of ['', '   ', 42]) {
+                const response = await postPairing(server.baseUrl, { requestOrigin: SITE.address, workspaceId });
+                assert.strictEqual(response.status, 400);
+                assert.deepStrictEqual(await response.json(), { error: 'invalid-request' });
+            }
+            assert.strictEqual(server.issued.length, 0);
         } finally {
             await closeServer(server.httpServer);
         }
@@ -229,13 +368,15 @@ type PairingHarness = {
     baseUrl: string;
     httpServer: HttpServer;
     port: number;
-    issued: Array<{ siteId: string; targetUrl: string }>;
-    prompts: Array<{ siteName: string; requestOrigin: string; workspaceName: string }>;
+    issued: Array<{ siteId: string; targetUrl: string; binding?: SessionRootBinding }>;
+    prompts: SessionRequestPrompt[];
+    events: PairingRequestEvent[];
 };
 
 async function startPairingServer(overrides: Partial<PairingRoutesOptions>): Promise<PairingHarness> {
     const issued: PairingHarness['issued'] = [];
     const prompts: PairingHarness['prompts'] = [];
+    const events: PairingHarness['events'] = [];
     let port = 0;
 
     const app = express();
@@ -245,15 +386,19 @@ async function startPairingServer(overrides: Partial<PairingRoutesOptions>): Pro
         getBridgeCodeTtlMs: () => CODE_TTL_MS,
         getPort: () => port,
         getWorkspaceRoot: () => WORKSPACE_ROOT,
+        getWorkspaceRoots: () => [WORKSPACE_ROOT],
         hasActiveSession: () => false,
         getSessionCount: () => 0,
-        issueBridgeCode: (siteId, targetUrl) => {
-            issued.push({ siteId, targetUrl });
+        issueBridgeCode: (siteId, targetUrl, binding) => {
+            issued.push({ siteId, targetUrl, ...(binding ? { binding } : {}) });
             return 'stub-bridge-code';
         },
         requestUserConfirmation: prompt => {
             prompts.push(prompt);
             return Promise.resolve(true);
+        },
+        onPairingRequest: event => {
+            events.push(event);
         },
         log: () => undefined,
         ...overrides
@@ -264,7 +409,7 @@ async function startPairingServer(overrides: Partial<PairingRoutesOptions>): Pro
     });
     const address = httpServer.address() as AddressInfo;
     port = address.port;
-    return { baseUrl: `http://127.0.0.1:${port}`, httpServer, port, issued, prompts };
+    return { baseUrl: `http://127.0.0.1:${port}`, httpServer, port, issued, prompts, events };
 }
 
 function postPairing(

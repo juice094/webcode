@@ -19,6 +19,8 @@ export interface RequestConnectMessageRequest {
   tabId?: number;
   /** Known site id, when the caller already has one. The gateway can infer it. */
   siteId?: string;
+  /** Target workspace root id on a multi-root daemon; omitted means the gateway primary root. */
+  workspaceId?: string;
 }
 
 export type PairingMessageRequest = DiscoverGatewaysMessageRequest | RequestConnectMessageRequest;
@@ -33,12 +35,15 @@ export interface DiscoveredGateway {
    * "busy" behavior instead of offering a side-by-side connect.
    */
   sessionCount?: number;
+  /** Licensed roots reported by a multi-root daemon. Absent on older gateways. */
+  workspaces?: Array<{ workspaceId: string; workspaceName: string }>;
 }
 
 export type PairingErrorCode =
   | "declined"
   | "rate-limited"
   | "no-workspace"
+  | "unknown-workspace"
   | "unknown-site"
   | "forbidden-origin"
   | "unsupported-media-type"
@@ -79,6 +84,15 @@ export function isPairingMessageRequest(value: unknown): value is PairingMessage
 
   return typeof record.port === "number" &&
     Number.isInteger(record.port) &&
-    (record.tabId === undefined || (typeof record.tabId === "number" && Number.isInteger(record.tabId))) &&
-    (record.siteId === undefined || typeof record.siteId === "string");
+    isOptionalInteger(record.tabId) &&
+    isOptionalString(record.siteId) &&
+    isOptionalString(record.workspaceId);
+}
+
+function isOptionalInteger(value: unknown): boolean {
+  return value === undefined || (typeof value === "number" && Number.isInteger(value));
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
 }

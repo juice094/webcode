@@ -88,6 +88,59 @@ suite('Bridge session store', () => {
         const store = createWorkspaceSessionStore({ memento, workspaceId: 'ws-a' });
         assert.strictEqual(await store.load(), null);
     });
+
+    test('round-trips optional root bindings and isolates stored arrays from caller mutation', async () => {
+        const memento = createFakeMemento();
+        const store = createWorkspaceSessionStore({ memento, workspaceId: 'ws-a' });
+        const allowedRoots = ['/ws/alpha', '/ws/beta'];
+        const bound: StoredBridgeSession = {
+            ...SESSION_ROW,
+            allowedRoots,
+            primaryRoot: '/ws/beta'
+        };
+        const primaryOnly: StoredBridgeSession = {
+            ...SESSION_ROW,
+            token: 'token-two',
+            allowedRoots: ['/ws/gamma']
+        };
+
+        await store.save([bound, primaryOnly]);
+        allowedRoots.push('/ws/mutated');
+        const loaded = await store.load();
+        assert.deepStrictEqual(loaded, [
+            { ...bound, allowedRoots: ['/ws/alpha', '/ws/beta'] },
+            primaryOnly
+        ]);
+
+        const firstLoaded = loaded?.[0];
+        assert.ok(firstLoaded?.allowedRoots);
+        (firstLoaded.allowedRoots as string[]).push('/ws/also-mutated');
+        assert.deepStrictEqual((await store.load())?.[0].allowedRoots, ['/ws/alpha', '/ws/beta']);
+    });
+
+    test('rejects corrupt root bindings while keeping legacy 4-field rows valid', async () => {
+        const validLegacy = createWorkspaceSessionStore({ memento: createFakeMemento(), workspaceId: 'ws-a' });
+        await validLegacy.save([SESSION_ROW]);
+        assert.deepStrictEqual(await validLegacy.load(), [SESSION_ROW]);
+
+        const corruptBindings: Array<Record<string, unknown>> = [
+            { allowedRoots: [] },
+            { allowedRoots: [''] },
+            { allowedRoots: ['   '] },
+            { allowedRoots: ['/ws/alpha', 42] },
+            { allowedRoots: '/ws/alpha' },
+            { allowedRoots: ['/ws/alpha'], primaryRoot: '/ws/other' },
+            { allowedRoots: ['/ws/alpha'], primaryRoot: '' },
+            { allowedRoots: ['/ws/alpha'], primaryRoot: 42 },
+            { primaryRoot: '/ws/alpha' }
+        ];
+        for (const binding of corruptBindings) {
+            const memento = createFakeMemento();
+            memento.values.set(sessionStateKey('ws-a'), [{ ...SESSION_ROW, ...binding }]);
+            const store = createWorkspaceSessionStore({ memento, workspaceId: 'ws-a' });
+            assert.strictEqual(await store.load(), null, `corrupt binding must be rejected: ${JSON.stringify(binding)}`);
+        }
+    });
 });
 
 suite('Legacy single-token migration', () => {

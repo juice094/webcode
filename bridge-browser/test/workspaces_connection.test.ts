@@ -22,6 +22,7 @@ const t = (key: string, params?: Record<string, string | number>): string => {
     discovered_busy: "Busy",
     discovered_connect_alongside: "Connect ({count} connected)",
     discovered_sessions: "{count} sessions connected",
+    discovered_daemon_roots: "{count} roots",
   };
   let text = values[key] ?? key;
   if (params) {
@@ -57,6 +58,17 @@ function main(): void {
   assertEqual(describeGatewayMeta(t, shared), "Port 34567 · 2 sessions connected", "meta names the live session count");
   assertEqual(describeGatewayMeta(t, legacy), "Port 34568", "old gateway meta stays port-only");
   assertEqual(describeGatewayMeta(t, zeroCount), "Port 34569", "zero-count meta stays port-only");
+
+  const daemon: DiscoveredGateway = {
+    port: 34567,
+    workspaceName: "agent-ops",
+    sessionActive: false,
+    workspaces: [
+      { workspaceId: "id-a", workspaceName: "agent-ops" },
+      { workspaceId: "id-b", workspaceName: "subagents" },
+    ],
+  };
+  assertEqual(describeGatewayMeta(t, daemon), "Port 34567 · 2 roots", "multi-root daemon meta");
 
   console.log("PASS renders multi-session connect buttons with a legacy fallback");
 }

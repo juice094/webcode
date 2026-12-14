@@ -89,12 +89,27 @@ function createGatewayRow(context: SectionContext, gateway: DiscoveredGateway): 
   meta.textContent = describeGatewayMeta(context.t, gateway);
   name.appendChild(meta);
 
+  let workspaceSelect: HTMLSelectElement | null = null;
+  const workspaces = gateway.workspaces ?? [];
+  if (workspaces.length > 1) {
+    workspaceSelect = document.createElement("select");
+    workspaceSelect.className = "discovered-workspace-select";
+    workspaceSelect.setAttribute("aria-label", context.t("discovered_workspace_select_label"));
+    for (const workspace of workspaces) {
+      const option = document.createElement("option");
+      option.value = workspace.workspaceId;
+      option.textContent = workspace.workspaceName;
+      workspaceSelect.appendChild(option);
+    }
+    name.appendChild(workspaceSelect);
+  }
+
   const button = document.createElement("button");
   button.type = "button";
   button.className = "btn discovered-connect";
   renderGatewayButton(context, gateway, button);
   button.addEventListener("click", () => {
-    void connectGateway(context, gateway, button);
+    void connectGateway(context, gateway, button, workspaceSelect?.value);
   });
 
   row.append(name, button);
@@ -139,15 +154,21 @@ function renderGatewayButton(
 /** Meta line: the port, plus the live session count when the gateway reports it. */
 export function describeGatewayMeta(t: PopupTranslator, gateway: DiscoveredGateway): string {
   const port = `${t("port_label")} ${gateway.port}`;
-  return gateway.sessionCount !== undefined && gateway.sessionCount > 0
-    ? `${port} · ${t("discovered_sessions", { count: gateway.sessionCount })}`
-    : port;
+  const parts = [port];
+  if ((gateway.workspaces?.length ?? 0) > 1) {
+    parts.push(t("discovered_daemon_roots", { count: gateway.workspaces?.length ?? 0 }));
+  }
+  if (gateway.sessionCount !== undefined && gateway.sessionCount > 0) {
+    parts.push(t("discovered_sessions", { count: gateway.sessionCount }));
+  }
+  return parts.join(" · ");
 }
 
 async function connectGateway(
   context: SectionContext,
   gateway: DiscoveredGateway,
-  button: HTMLButtonElement
+  button: HTMLButtonElement,
+  workspaceId?: string
 ): Promise<void> {
   if (context.connecting) {
     return;
@@ -157,7 +178,7 @@ async function connectGateway(
   button.textContent = context.t("discovered_connecting");
   setStatus(context, context.t("discovered_connecting"));
 
-  const response = await requestConnect(gateway.port);
+  const response = await requestConnect(gateway.port, workspaceId);
   context.connecting = false;
 
   if (response?.success) {
@@ -170,19 +191,25 @@ async function connectGateway(
   setStatus(context, describeFailure(context, response?.code) ?? response?.error ?? context.t("discovered_failed"));
 }
 
-async function requestConnect(port: number): Promise<RequestConnectResponse | null> {
+async function requestConnect(port: number, workspaceId?: string): Promise<RequestConnectResponse | null> {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   const tabId = tabs[0]?.id;
   if (!tabId) {
     return null;
   }
-  return sendMessage<RequestConnectResponse>({ type: "REQUEST_CONNECT", port, tabId });
+  return sendMessage<RequestConnectResponse>({
+    type: "REQUEST_CONNECT",
+    port,
+    tabId,
+    ...(workspaceId ? { workspaceId } : {}),
+  });
 }
 
 function describeFailure(context: SectionContext, code: PairingErrorCode | undefined): string | null {
   if (code === "declined") {return context.t("discovered_declined");}
   if (code === "rate-limited") {return context.t("discovered_rate_limited");}
   if (code === "no-workspace") {return context.t("discovered_no_workspace");}
+  if (code === "unknown-workspace") {return context.t("discovered_unknown_workspace_error");}
   if (code === "version-mismatch") {return context.t("discovered_version_mismatch");}
   if (code === "forbidden-origin") {return context.t("discovered_forbidden_origin");}
   return null;

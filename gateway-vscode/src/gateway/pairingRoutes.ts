@@ -3,8 +3,15 @@ import { randomUUID } from 'node:crypto';
 import type express from 'express';
 import { BRANDING, BRIDGE_PROTOCOL_VERSION } from '@webcode/shared';
 
+import type { SessionRootBinding } from '../extension/sessionToken';
 import { findAiSiteById, type ResolvedAiSiteConfig } from '../platforms';
 import { BRIDGE_EXTENSION_ORIGIN, createWorkspaceId, resolveAllowedBridgeTarget } from './bridgeRoute';
+import {
+    listWorkspaceSummaries,
+    resolvePairingWorkspace,
+    UNKNOWN_WORKSPACE_ERROR,
+    type ResolvedPairingWorkspace
+} from './pairingWorkspace';
 import { SlidingWindowRateLimiter } from './rateLimit';
 import type { GatewayLogger } from './types';
 
@@ -46,6 +53,9 @@ export type SessionRequestPrompt = {
     requestOrigin: string;
     siteName: string;
     workspaceName: string;
+    workspaceRoot?: string;
+    allowedRoots?: readonly string[];
+    workspaceNames?: readonly string[];
 };
 
 /** S4 事件流：一次配对询问（人工确认前）。 */
@@ -55,6 +65,9 @@ export type PairingRequestEvent = {
     siteName: string;
     requestOrigin: string;
     workspaceName: string;
+    workspaceRoot?: string;
+    allowedRoots?: readonly string[];
+    workspaceNames?: readonly string[];
 };
 
 /** S4 事件流：同一 requestId 的判定结果（批准/拒绝/异常都发）。 */
@@ -71,10 +84,14 @@ export type PairingRoutesOptions = {
     getBridgeCodeTtlMs: () => number;
     getPort: () => number | null;
     getWorkspaceRoot: () => string | null;
+    /** All licensed workspace roots; defaults to `[getWorkspaceRoot()]` when omitted. */
+    getWorkspaceRoots?: () => readonly string[];
+    /** Mount scope when the pairing caller omits workspace ids: primary (default) or all licensed roots. */
+    mountDefault?: 'primary' | 'all';
     hasActiveSession: () => boolean;
     /** Live session count for the ping discovery payload. */
     getSessionCount: () => number;
-    issueBridgeCode: (siteId: string, targetUrl: string) => string;
+    issueBridgeCode: (siteId: string, targetUrl: string, binding?: SessionRootBinding) => string;
     /**
      * Asks the user to approve one pairing request. Resolving false (or any
      * failure) means "declined": no code is issued. With no handler registered
@@ -93,6 +110,7 @@ export function registerPairingRoutes(app: express.Express, options: PairingRout
 
     app.get('/v1/ping', (_req, res) => {
         const workspaceRoot = options.getWorkspaceRoot();
+        const workspaceRoots = options.getWorkspaceRoots?.() ?? (workspaceRoot ? [workspaceRoot] : []);
         res.set('Cache-Control', 'no-store');
         res.json({
             schema: PING_SCHEMA_VERSION,
@@ -102,7 +120,8 @@ export function registerPairingRoutes(app: express.Express, options: PairingRout
             workspaceId: createWorkspaceId(workspaceRoot),
             port: options.getPort(),
             sessionActive: options.hasActiveSession(),
-            sessionCount: options.getSessionCount()
+            sessionCount: options.getSessionCount(),
+            workspaces: listWorkspaceSummaries(workspaceRoots)
         });
     });
 
@@ -123,6 +142,13 @@ type PreparedPairing = {
     site: ResolvedAiSiteConfig;
     requestOrigin: string;
     targetUrl: string;
+    workspaceIds: string[];
+};
+
+type SessionRequestBody = {
+    siteId?: string;
+    requestOrigin: string;
+    workspaceIds: string[];
 };
 
 async function handleSessionRequest(
@@ -144,29 +170,50 @@ async function handleSessionRequest(
         return reject(res, options, prepared);
     }
 
-    const workspaceRoot = options.getWorkspaceRoot();
-    if (!workspaceRoot) {
+    const licensedRoots = options.getWorkspaceRoots?.() ?? [];
+    const workspace = resolvePairingWorkspace(
+        prepared.workspaceIds,
+        licensedRoots,
+        options.getWorkspaceRoot()
+    );
+    if (!workspace.ok) {
         return reject(res, options, {
             status: 409,
-            error: 'no-workspace',
-            log: '⛔ Pairing request rejected: no workspace folder is open.'
+            error: workspace.error,
+            log: workspace.error === UNKNOWN_WORKSPACE_ERROR
+                ? '⛔ Pairing request rejected: requested workspace is not licensed by this gateway.'
+                : '⛔ Pairing request rejected: no workspace folder is open.'
         });
     }
 
-    const workspaceName = path.basename(workspaceRoot);
+    const binding = resolveMountBinding(
+        workspace.binding,
+        prepared.workspaceIds,
+        licensedRoots,
+        options.mountDefault
+    );
+    const { primaryRoot, allowedRoots } = binding;
+    const workspaceName = path.basename(primaryRoot);
+    const workspaceNames = allowedRoots.map(root => path.basename(root));
     const requestId = randomUUID();
     options.onPairingRequest?.({
         requestId,
         siteId: prepared.site.id,
         siteName: prepared.site.name,
         requestOrigin: prepared.requestOrigin,
-        workspaceName
+        workspaceName,
+        workspaceRoot: primaryRoot,
+        allowedRoots,
+        workspaceNames
     });
     let declinedReason: string | undefined;
     const approved = await options.requestUserConfirmation({
         requestOrigin: prepared.requestOrigin,
         siteName: prepared.site.name,
-        workspaceName
+        workspaceName,
+        workspaceRoot: primaryRoot,
+        allowedRoots,
+        workspaceNames
     }).catch((error: unknown) => {
         declinedReason = error instanceof Error ? error.message : String(error);
         return false;
@@ -186,9 +233,37 @@ async function handleSessionRequest(
         });
     }
 
+    issueApprovedLaunchCode(res, options, prepared, requestId, binding);
+}
+
+/** Applies the optional `mountDefault: all` fallback only when the caller omitted workspace ids. */
+function resolveMountBinding(
+    binding: ResolvedPairingWorkspace,
+    requestedIds: readonly string[],
+    licensedRoots: readonly string[],
+    mountDefault: 'primary' | 'all' | undefined
+): ResolvedPairingWorkspace {
+    if (requestedIds.length !== 0 || mountDefault !== 'all' || licensedRoots.length === 0) {
+        return binding;
+    }
+    const primaryRoot = binding.primaryRoot;
+    return {
+        primaryRoot,
+        allowedRoots: [primaryRoot, ...licensedRoots.filter(root => root !== primaryRoot)]
+    };
+}
+
+function issueApprovedLaunchCode(
+    res: express.Response,
+    options: PairingRoutesOptions,
+    prepared: PreparedPairing,
+    requestId: string,
+    binding: ResolvedPairingWorkspace
+): void {
+    const workspaceName = path.basename(binding.primaryRoot);
     let bridgeCode: string;
     try {
-        bridgeCode = options.issueBridgeCode(prepared.site.id, prepared.targetUrl);
+        bridgeCode = options.issueBridgeCode(prepared.site.id, prepared.targetUrl, binding);
     } catch {
         // Never leave the caller hanging: the express version here does not route
         // rejected async handlers, so the failure is answered explicitly.
@@ -212,7 +287,8 @@ async function handleSessionRequest(
         siteName: prepared.site.name,
         approved: true
     });
-    options.log(`🔐 Pairing request approved for ${prepared.site.id} in workspace [${workspaceName}].`);
+    options.log(`🔐 Pairing request approved for ${prepared.site.id} in workspace [${workspaceName}] ` +
+        `(${binding.allowedRoots.length} root(s)).`);
     res.json({ bridgeCode, targetUrl: prepared.targetUrl, expiresInMs: options.getBridgeCodeTtlMs() });
 }
 
@@ -289,7 +365,7 @@ function preparePairing(
         };
     }
 
-    return { site, requestOrigin, targetUrl };
+    return { site, requestOrigin, targetUrl, workspaceIds: parsed.workspaceIds };
 }
 
 function reject(res: express.Response, options: PairingRoutesOptions, failure: PairingFailure): void {
@@ -319,22 +395,49 @@ function isAllowedCallerOrigin(
         sites.some(site => normalizeOrigin(site.address) === origin);
 }
 
-function readSessionRequest(body: unknown): { siteId?: string; requestOrigin: string } | null {
+function readSessionRequest(body: unknown): SessionRequestBody | null {
     if (typeof body !== 'object' || body === null || Array.isArray(body)) {
         return null;
     }
 
     const record = body as Record<string, unknown>;
     const requestOrigin = typeof record.requestOrigin === 'string' ? record.requestOrigin.trim() : '';
-    if (!requestOrigin) {
+    if (!requestOrigin || !isOptionalNonEmptyString(record.siteId)) {
         return null;
     }
-    if (record.siteId !== undefined && (typeof record.siteId !== 'string' || !record.siteId.trim())) {
+    const workspaceIds = readRequestedWorkspaceIds(record);
+    if (!workspaceIds) {
         return null;
     }
 
     const siteId = typeof record.siteId === 'string' ? record.siteId.trim() : '';
-    return siteId ? { requestOrigin, siteId } : { requestOrigin };
+    return {
+        requestOrigin,
+        workspaceIds,
+        ...(siteId ? { siteId } : {})
+    };
+}
+
+function isOptionalNonEmptyString(value: unknown): boolean {
+    return value === undefined || (typeof value === 'string' && value.trim().length > 0);
+}
+
+function readRequestedWorkspaceIds(record: Record<string, unknown>): string[] | null {
+    if (!isOptionalNonEmptyString(record.workspaceId)) {
+        return null;
+    }
+    if (record.workspaceIds === undefined) {
+        return typeof record.workspaceId === 'string' ? [record.workspaceId.trim()] : [];
+    }
+    if (!Array.isArray(record.workspaceIds) || record.workspaceIds.length === 0
+        || !record.workspaceIds.every(id => typeof id === 'string' && id.trim().length > 0)) {
+        return null;
+    }
+    const ids = record.workspaceIds.map(id => (id as string).trim());
+    if (typeof record.workspaceId === 'string' && !ids.includes(record.workspaceId.trim())) {
+        ids.unshift(record.workspaceId.trim());
+    }
+    return ids;
 }
 
 /**

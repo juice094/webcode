@@ -230,6 +230,7 @@ function showConnectedStatus(
     approvalMode?: string;
     defaultAutoApproveTools?: boolean;
     defaultApprovalMode?: string;
+    workspaceId?: string; workspaceName?: string;
   },
   elements: PopupElements
 ): void {
@@ -238,7 +239,10 @@ function showConnectedStatus(
   elements.disconnectedView.classList.add("hidden");
   elements.statusDot.classList.add("online");
   elements.statusDot.classList.remove("suspended", "expired");
-  elements.portDisplay.innerText = String(response.port ?? "");
+  const workspaceLabel = (response.workspaceName ?? response.workspaceId ?? "").trim();
+  elements.portDisplay.innerText = workspaceLabel === ""
+    ? String(response.port ?? "")
+    : `${response.port ?? ""} · ${workspaceLabel}`;
   elements.autoSendInput.checked = response.autoSend !== false;
   elements.approvalModeSelect.value = response.approvalMode
     ?? (response.autoApproveTools === true ? "never-ask" : "ask-when-needed");

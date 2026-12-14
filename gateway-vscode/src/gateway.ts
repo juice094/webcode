@@ -11,23 +11,24 @@ import { TerminalSessionManager } from './terminalSessionManager';
 import { GatewayWatchdog } from './gateway/watchdog';
 import { createDefaultGatewayHostServices, type ExtensionVersionSource, type GatewayHostServices, type Logger } from './host/types';
 import { createLocalToolMap, type LocalTool, type ToolDefinition, type ToolExecutionContext } from './tools';
-import { registerBridgeRoute, issueBridgeCodeForLaunch } from './gateway/bridgeRoute';
-import { BridgeSessionManager, DEFAULT_BRIDGE_CODE_TTL_MS } from './gateway/bridgeSession';
-import { registerConfigRoutes } from './gateway/initRoutes';
+import { issueBridgeCodeForLaunch } from './gateway/bridgeRoute';
+import { BridgeSessionManager, DEFAULT_BRIDGE_CODE_TTL_MS, type BridgeSessionRecord } from './gateway/bridgeSession';
+import type { SessionRootBinding } from './extension/sessionToken';
 import type { InFlightToolCall } from './extension/shutdownSnapshot';
+import { registerPairingSurface, registerStatusSurface, type PairingSurfaceDeps } from './gateway/pairingRouteWiring';
 import { SessionMaintenance, type SessionPersistenceState } from './gateway/sessionMaintenance';
 import { InFlightCallRegistry } from './gateway/inFlightCalls';
 import { DEFAULT_MAX_CONCURRENT_TOOL_CALLS, ToolConcurrencyGate } from './gateway/toolConcurrency';
 import { DEFAULT_IDLE_TIMEOUT_MINUTES, resolveSessionIdleTimeoutMinutes } from './gateway/idleTimeout';
 import * as timeouts from './gateway/timeouts';
-import { WriteLock } from './gateway/writeLock';
+import { WriteLockManager } from './gateway/writeLockManager';
 import {
     createAuthMiddleware, createCorsMiddleware, createGatewayActivityMiddleware,
     createInFlightRequestMiddleware, createRequestLoggerMiddleware, createShutdownGuardMiddleware
 } from './gateway/middleware';
 import { connectToConfiguredServers } from './gateway/serverConnector';
 import { registerToolRoutes } from './gateway/toolRoutes';
-import { createToolCallOptions } from './gateway/toolCallWiring';
+import { createToolCallOptions, resolveSessionWorkspaceView } from './gateway/toolCallWiring';
 import {
     findToolDefinition,
     listToolDefinitions,
@@ -40,7 +41,7 @@ import { createGatewayEventWiring, type GatewayEventWiring } from './gateway/eve
 import type { GatewayRuntimeTraceSink } from './gateway/runtimeTrace';
 import { CommandApprovalManager, DEFAULT_APPROVAL_TTL_MS } from './gateway/commandApproval';
 import type { ApprovalAuditSink } from './gateway/approvalAudit';
-import { registerPairingRoutes, type SessionRequestPrompt } from './gateway/pairingRoutes';
+import type { SessionRequestPrompt } from './gateway/pairingRoutes';
 import { readBrowserBridgeBuild, resolveExtensionVersion } from './gateway/buildInfo';
 import { listenOnAvailablePort } from './gateway/portListener';
 import { readToolResultCompressionPolicy } from './gateway/compressionPolicy';
@@ -91,14 +92,15 @@ export class GatewayManager {
     /** S4 事件接线（仅 dsh 宿主注入 stream；VS Code 宿主全 no-op）。 */
     private readonly events: GatewayEventWiring;
     private readonly toolConcurrencyGate = new ToolConcurrencyGate(DEFAULT_MAX_CONCURRENT_TOOL_CALLS);
-    private readonly writeLock = new WriteLock({
+    private readonly writeLock = new WriteLockManager({
         timeoutMs: timeouts.DEFAULT_WRITE_LOCK_TIMEOUT_MS,
         audit: event => this.approvalAuditSink?.(event)
     });
     private readonly sessionMaintenance = new SessionMaintenance(this.bridgeSessionManager, this.writeLock, {
         log: message => this.log(message),
         error: (message, err) => this.error(message, err),
-        onRevoked: (tokens, reason) => this.events.sessionRevoked(tokens, reason)
+        onRevoked: (tokens, reason) => this.events.sessionRevoked(tokens, reason),
+        getLicensedRoots: () => this.host.workspace.getWorkspaceRoots()
     });
     private readonly watchdog = new GatewayWatchdog({
         idleTimeoutMs: () => this.idleTimeoutMs,
@@ -124,6 +126,7 @@ export class GatewayManager {
         this.events = createGatewayEventWiring(hooks.eventStream, (message, error) => this.error(message, error));
         this.fixedGatewayInstanceId = hooks.gatewayInstanceId ?? null;
         this.host = hooks.host ?? createDefaultGatewayHostServices();
+        this.bridgeSessionManager.setOnSessionsChanged(() => this.sessionMaintenance.persist());
         this.skillManager = new SkillManager(logger, extensionPath, () => this.host.workspace.getWorkspaceFolders());
         this.terminalSessionManager = new TerminalSessionManager(logger, this.host.terminal);
     }
@@ -221,10 +224,9 @@ export class GatewayManager {
         this.skillManager.invalidateCache(reason);
     }
 
-    private createToolExecutionContext(): ToolExecutionContext {
+    private createToolExecutionContext(session?: BridgeSessionRecord | null): ToolExecutionContext {
         return {
-            workspaceRoot: this.host.workspace.getPrimaryWorkspaceRoot(),
-            workspaceRoots: this.host.workspace.getWorkspaceRoots(),
+            ...resolveSessionWorkspaceView(this.host.workspace, this.commandAllowedRoots, session),
             logger: this.logger,
             configStore: this.host.config,
             editorAppRoot: this.host.appRoot,
@@ -232,7 +234,6 @@ export class GatewayManager {
             terminalSessionManager: this.terminalSessionManager,
             skillDirectories: this.skillDirectories,
             commandShellPath: this.commandShellPath,
-            commandAllowedRoots: this.commandAllowedRoots,
             commandExecutionMs: this.commandExecutionMs,
             commandExecutionMaxMs: this.commandExecutionMaxMs,
             commandDenyRules: this.commandDenyRules,
@@ -244,11 +245,16 @@ export class GatewayManager {
         };
     }
 
-    issueBridgeCode(siteId: string, targetUrl: string): string {
+    issueBridgeCode(siteId: string, targetUrl: string, binding?: SessionRootBinding): string {
         if (!this.server) {
             throw new Error('Gateway server is not running.');
         }
-        return issueBridgeCodeForLaunch(this.bridgeSessionManager, this.currentAiSites, siteId, targetUrl);
+        return issueBridgeCodeForLaunch(this.bridgeSessionManager, this.currentAiSites, siteId, targetUrl, binding);
+    }
+
+    /** Updates and persists a live browser session's workspace-root mount. */
+    updateSessionMount(token: string, binding: SessionRootBinding): BridgeSessionRecord | null {
+        return this.bridgeSessionManager.updateSessionMount(token, binding);
     }
 
     private registerRoutes(config: GatewayConfig): void {
@@ -261,43 +267,39 @@ export class GatewayManager {
         ));
         this.app.use(createCorsMiddleware(config, this.log.bind(this)));
         this.app.use(createRequestLoggerMiddleware(this.log.bind(this)));
-        registerBridgeRoute(this.app, {
-            activateSession: identity => this.bridgeSessionManager.activateSession(identity),
-            consumeBridgeCode: code => this.bridgeSessionManager.consumeBridgeCode(code),
-            getBridgeLaunch: code => this.bridgeSessionManager.getBridgeLaunch(code),
-            getAiSites: () => config.aiSites ?? [],
+        const pairingSurface: PairingSurfaceDeps = {
+            app: this.app,
+            host: this.host,
+            sessions: this.bridgeSessionManager,
+            config,
+            status: {
+                extensionVersion: resolveExtensionVersion(this.context),
+                buildHash: readBrowserBridgeBuild(this.extensionPath)?.buildHash ?? null,
+                bridgeProtocolVersion: BRIDGE_PROTOCOL_VERSION,
+                startedAt: this.startedAt,
+                gatewayInstanceId: this.gatewayInstanceId,
+                lastInterrupted: this.lastInterrupted
+            },
+            getSites: () => config.aiSites ?? [],
             getExtensionVersion: () => resolveExtensionVersion(this.context),
             getGatewayInstanceId: () => this.gatewayInstanceId,
             getIdleTimeoutMs: () => this.idleTimeoutMs,
             getBridgeRequestMs: () => this.bridgeRequestMs,
-            getWorkspaceRoot: () => this.host.workspace.getPrimaryWorkspaceRoot(),
-            log: this.log.bind(this),
-            recordActivity: () => this.watchdog.reset(),
+            getPort: () => this.currentPort,
+            issueBridgeCode: (siteId, targetUrl, binding) => this.issueBridgeCode(siteId, targetUrl, binding),
+            confirmSessionRequest: this.onSessionRequestConfirmation,
             onSessionActivated: session => {
                 this.onBridgeSessionActivated?.();
                 this.sessionMaintenance.persist();
                 this.events.sessionActivated(session);
-            }
-        });
-        // Discovery and pairing are the only unauthenticated surface: a browser
-        // without a session cannot present a token yet. Their own guard rails
-        // (origin allowlist, JSON-only, rate window, modal approval) live in
-        // pairingRoutes.ts.
-        registerPairingRoutes(this.app, {
-            getAiSites: () => this.currentAiSites,
-            getBridgeCodeTtlMs: () => this.bridgeSessionManager.getBridgeCodeTtlMs(),
-            getPort: () => this.currentPort,
-            getWorkspaceRoot: () => this.host.workspace.getPrimaryWorkspaceRoot(),
-            hasActiveSession: () => this.bridgeSessionManager.hasActiveSession(),
-            getSessionCount: () => this.bridgeSessionManager.getSessionCount(),
-            issueBridgeCode: (siteId, targetUrl) => this.issueBridgeCode(siteId, targetUrl),
-            requestUserConfirmation: prompt => this.onSessionRequestConfirmation
-                ? this.onSessionRequestConfirmation(prompt)
-                : Promise.resolve(false),
-            onPairingRequest: event => this.events.pairingRequested(event),
-            onPairingResolved: event => this.events.pairingResolved(event),
+            },
+            recordActivity: () => this.watchdog.reset(),
+            events: this.events,
             log: this.log.bind(this)
-        });
+        };
+        // Discovery and pairing are the only unauthenticated surface: a browser
+        // without a session cannot present a token yet (guard rails live in pairingRoutes.ts).
+        registerPairingSurface(pairingSurface);
         this.app.use(createAuthMiddleware(
             token => this.bridgeSessionManager.lookupSession(token),
             this.log.bind(this),
@@ -307,21 +309,13 @@ export class GatewayManager {
             }
         ));
         this.app.use(createGatewayActivityMiddleware(() => this.watchdog.reset()));
-
-        registerConfigRoutes(this.app, config, this.log.bind(this), {
-            extensionVersion: resolveExtensionVersion(this.context),
-            buildHash: readBrowserBridgeBuild(this.extensionPath)?.buildHash ?? null,
-            bridgeProtocolVersion: BRIDGE_PROTOCOL_VERSION,
-            startedAt: this.startedAt,
-            gatewayInstanceId: this.gatewayInstanceId,
-            lastInterrupted: this.lastInterrupted
-        });
+        registerStatusSurface(pairingSurface);
 
         const toolCallOptions = createToolCallOptions({
             audit: this.approvalAuditSink,
             commandApprovalManager: this.commandApprovalManager,
             concurrencyGate: this.toolConcurrencyGate,
-            createToolExecutionContext: () => this.createToolExecutionContext(),
+            createToolExecutionContext: session => this.createToolExecutionContext(session),
             error: this.error.bind(this),
             getCompressionPolicy: () => readToolResultCompressionPolicy(this.host.config),
             getToolCallTimeoutMs: () => this.toolCallMs,

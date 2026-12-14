@@ -1,4 +1,5 @@
 import { isRecord } from "../types";
+import { normalizeWorkspaceIds } from "../session_fields";
 
 export interface RedeemedBridgeSession {
   bridgeProtocolVersion: number;
@@ -13,6 +14,10 @@ export interface RedeemedBridgeSession {
   token: string;
   vscodeExtensionVersion: string;
   workspaceId: string;
+  /** Optional workspace mount details reported by P2+ gateways. */
+  primaryWorkspaceId?: string;
+  allowedWorkspaceIds?: string[];
+  workspaceName?: string;
 }
 
 interface BridgeSessionPayload extends Record<string, unknown> {
@@ -66,6 +71,9 @@ export function normalizeRedeemedBridgeSession(value: unknown): RedeemedBridgeSe
     token: value.token,
     vscodeExtensionVersion: value.vscodeExtensionVersion,
     workspaceId: value.workspaceId,
+    primaryWorkspaceId: typeof value.primaryWorkspaceId === "string" ? value.primaryWorkspaceId : undefined,
+    allowedWorkspaceIds: normalizeWorkspaceIds(value.allowedWorkspaceIds),
+    workspaceName: typeof value.workspaceName === "string" ? value.workspaceName : undefined,
   };
 }
 

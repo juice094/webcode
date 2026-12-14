@@ -40,7 +40,35 @@ export function parsePingResponse(value: unknown, port: number): DiscoveredGatew
     workspaceName: record.workspaceName,
     sessionActive: record.sessionActive,
     sessionCount: normalizeSessionCount(record.sessionCount),
+    workspaces: normalizeWorkspaces(record.workspaces),
   };
+}
+
+/**
+ * Optional multi-root summary from a daemon-mode gateway. Malformed entries
+ * are ignored as a whole so the gateway stays visible as a legacy single root.
+ */
+function normalizeWorkspaces(
+  value: unknown
+): Array<{ workspaceId: string; workspaceName: string }> | undefined {
+  if (!Array.isArray(value) || value.length === 0) {
+    return undefined;
+  }
+  const workspaces: Array<{ workspaceId: string; workspaceName: string }> = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      return undefined;
+    }
+    const record = item as Record<string, unknown>;
+    if (typeof record.workspaceId !== "string" || record.workspaceId.trim() === "") {
+      return undefined;
+    }
+    if (typeof record.workspaceName !== "string" || record.workspaceName.trim() === "") {
+      return undefined;
+    }
+    workspaces.push({ workspaceId: record.workspaceId, workspaceName: record.workspaceName });
+  }
+  return workspaces;
 }
 
 /**

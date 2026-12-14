@@ -1,11 +1,13 @@
 import {
     migrateLegacySessionToken,
     type BridgeSessionPersistence,
-    type SecretStorageLike
+    type SecretStorageLike,
+    type StoredBridgeSession
 } from '../extension/sessionToken';
+import { normalizeWorkspaceRootKey } from '../tools/workspacePath';
 import type { BridgeSessionManager } from './bridgeSession';
 import type { GatewayErrorLogger, GatewayLogger } from './types';
-import type { WriteLock } from './writeLock';
+import type { WriteLockManager } from './writeLockManager';
 
 /** How often the per-session idle sweep runs while the gateway is up. */
 export const SESSION_SWEEP_INTERVAL_MS = 60 * 1000;
@@ -16,7 +18,9 @@ export interface SessionMaintenanceDeps {
     /** Fired after the session table changed outside a redemption. */
     onChanged?: () => void;
     /** S4 event stream: tokens actually revoked, with the sweep/rotation reason. */
-    onRevoked?: (tokens: readonly string[], reason: 'idle' | 'disconnect-all') => void;
+    onRevoked?: (tokens: readonly string[], reason: 'idle' | 'disconnect-all' | 'restore-filter') => void;
+    /** Currently licensed workspace roots; undefined skips restore-time root filtering. */
+    getLicensedRoots?: () => readonly string[];
 }
 
 export interface SessionPersistenceState {
@@ -40,7 +44,7 @@ export class SessionMaintenance {
 
     constructor(
         private readonly sessions: BridgeSessionManager,
-        private readonly writeLock: WriteLock,
+        private readonly writeLock: WriteLockManager,
         private readonly deps: SessionMaintenanceDeps
     ) { }
 
@@ -67,8 +71,21 @@ export class SessionMaintenance {
             try {
                 const stored = await this.persistence.load();
                 if (stored && stored.length > 0) {
-                    this.sessions.importSessions(stored);
-                    this.deps.log(`🔐 Restored ${stored.length} browser session(s) from the persisted session table.`);
+                    const { accepted, revoked } = filterStoredSessionsByLicensedRoots(
+                        stored,
+                        this.deps.getLicensedRoots?.()
+                    );
+                    this.sessions.importSessions(accepted);
+                    if (revoked.length > 0) {
+                        this.sessions.revokeSessions(revoked);
+                        this.writeLock.releaseForTokens(revoked);
+                        this.persist();
+                        this.deps.onRevoked?.(revoked, 'restore-filter');
+                        this.deps.onChanged?.();
+                        this.deps.log(`🧹 Restore filter revoked ${revoked.length} session(s) ` +
+                            'bound to unlicensed or removed roots.');
+                    }
+                    this.deps.log(`🔐 Restored ${accepted.length} browser session(s) from the persisted session table.`);
                     return;
                 }
             } catch (error: unknown) {
@@ -144,4 +161,54 @@ export class SessionMaintenance {
         this.deps.onChanged?.();
         return revoked;
     }
+}
+
+/**
+ * Converges restored bindings onto the currently licensed roots: unbound
+ * legacy rows keep following the host primary root; rows whose primary root
+ * is no longer licensed (or whose mount intersects to empty) are revoked.
+ */
+export function filterStoredSessionsByLicensedRoots(
+    records: readonly StoredBridgeSession[],
+    licensedRoots: readonly string[] | undefined
+): { accepted: StoredBridgeSession[]; revoked: string[] } {
+    if (!licensedRoots) {
+        return { accepted: records.map(record => ({ ...record })), revoked: [] };
+    }
+    const licensedByKey = new Map(licensedRoots.map(root => [normalizeWorkspaceRootKey(root), root]));
+    const accepted: StoredBridgeSession[] = [];
+    const revoked: string[] = [];
+    for (const record of records) {
+        const requestedRoots = record.allowedRoots ?? (record.primaryRoot ? [record.primaryRoot] : []);
+        if (requestedRoots.length === 0) {
+            accepted.push({ ...record });
+            continue;
+        }
+        const requestedPrimary = record.primaryRoot ?? requestedRoots[0];
+        const primaryRoot = licensedByKey.get(normalizeWorkspaceRootKey(requestedPrimary));
+        const allowedRoots = intersectLicensedRoots(requestedRoots, licensedByKey);
+        if (!primaryRoot || !allowedRoots.includes(primaryRoot)) {
+            revoked.push(record.token);
+            continue;
+        }
+        accepted.push({ ...record, primaryRoot, allowedRoots });
+    }
+    return { accepted, revoked };
+}
+
+function intersectLicensedRoots(
+    roots: readonly string[],
+    licensedByKey: ReadonlyMap<string, string>
+): string[] {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const root of roots) {
+        const key = normalizeWorkspaceRootKey(root);
+        const licensed = licensedByKey.get(key);
+        if (licensed !== undefined && !seen.has(key)) {
+            seen.add(key);
+            result.push(licensed);
+        }
+    }
+    return result;
 }

@@ -4,8 +4,10 @@ import * as os from 'os';
 import * as path from 'path';
 
 import {
+    normalizeWorkspaceRootKey,
     resolveWorkspaceRelativeDirectory,
-    resolveWorkspaceRelativePath
+    resolveWorkspaceRelativePath,
+    resolveWriteLockRoot
 } from '../tools/workspacePath';
 
 type MultiRootLayout = {
@@ -83,6 +85,89 @@ suite('Multi-root workspace path resolution', () => {
     });
 });
 
+suite('Write lock root resolution', () => {
+    test('routes prefixed paths, dot defaults, and ../ traversal to the target root', async () => {
+        await withMultiRootWorkspace(async ({ gatewayRoot, serverRoot }) => {
+            const roots = [gatewayRoot, serverRoot];
+            await fs.writeFile(path.join(serverRoot, 'pom.xml'), '<project/>\n', 'utf8');
+
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'write_file', { path: 'micro-server/src/new.ts' }, gatewayRoot),
+                serverRoot
+            );
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'execute_command', {}, gatewayRoot),
+                gatewayRoot
+            );
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'run_in_terminal', { path: '.' }, gatewayRoot),
+                gatewayRoot
+            );
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'terminal_session', { action: 'list' }, gatewayRoot),
+                gatewayRoot
+            );
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'edit_file', { path: '../micro-server/pom.xml' }, gatewayRoot),
+                serverRoot
+            );
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'write_file', { path: '../micro-server/new/child.txt' }, gatewayRoot),
+                serverRoot
+            );
+        });
+    });
+
+    test('falls back without throwing on invalid or out-of-workspace paths', async () => {
+        await withMultiRootWorkspace(async ({ gatewayRoot, serverRoot }) => {
+            const roots = [gatewayRoot, serverRoot];
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'write_file', { path: '../../outside.txt' }, gatewayRoot),
+                gatewayRoot
+            );
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'write_file', { path: 'bad\\path.txt' }, gatewayRoot),
+                gatewayRoot
+            );
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'write_file', { path: 42 }, gatewayRoot),
+                gatewayRoot
+            );
+            assertLockRoot(await resolveWriteLockRoot([], 'write_file', { path: '.' }, gatewayRoot), gatewayRoot);
+        });
+    });
+
+    test('attributes symlinks and missing children under symlinks to the real target root', async () => {
+        await withMultiRootWorkspace(async ({ parent, gatewayRoot, serverRoot }) => {
+            const roots = [gatewayRoot, serverRoot];
+            const linkPath = path.join(gatewayRoot, 'linked-server');
+            if (!await tryCreateDirectoryLink(serverRoot, linkPath)) {
+                return;
+            }
+
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'write_file', { path: 'linked-server/new/child.txt' }, gatewayRoot),
+                serverRoot
+            );
+            await fs.writeFile(path.join(serverRoot, 'existing.txt'), 'ok\n', 'utf8');
+            assertLockRoot(
+                await resolveWriteLockRoot(roots, 'edit_file', { path: 'linked-server/existing.txt' }, gatewayRoot),
+                serverRoot
+            );
+
+            const outsideDir = path.join(parent, 'outside-root');
+            await fs.mkdir(outsideDir);
+            const outsideLink = path.join(gatewayRoot, 'outside-link');
+            if (await tryCreateDirectoryLink(outsideDir, outsideLink)) {
+                assertLockRoot(
+                    await resolveWriteLockRoot(roots, 'write_file', { path: 'outside-link/child.txt' }, gatewayRoot),
+                    gatewayRoot
+                );
+            }
+        });
+    });
+});
+
 async function withMultiRootWorkspace(callback: (layout: MultiRootLayout) => Promise<void>): Promise<void> {
     const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'multi-root-'));
     const gatewayRoot = path.join(parent, 'micro-gateway');
@@ -98,4 +183,28 @@ async function withMultiRootWorkspace(callback: (layout: MultiRootLayout) => Pro
 
 async function exists(targetPath: string): Promise<boolean> {
     return fs.access(targetPath).then(() => true, () => false);
+}
+
+function assertLockRoot(actual: string | null, expected: string): void {
+    assert.ok(actual !== null, 'expected a lock root');
+    assert.strictEqual(normalizeWorkspaceRootKey(actual), normalizeWorkspaceRootKey(expected));
+}
+
+async function tryCreateDirectoryLink(targetPath: string, linkPath: string): Promise<boolean> {
+    try {
+        await fs.symlink(targetPath, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+        return true;
+    } catch (error: unknown) {
+        if (hasErrorCode(error, 'EACCES') || hasErrorCode(error, 'EPERM')) {
+            return false;
+        }
+        throw error;
+    }
+}
+
+function hasErrorCode(error: unknown, code: string): boolean {
+    return typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === code;
 }

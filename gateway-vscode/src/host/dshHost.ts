@@ -77,7 +77,9 @@ function askPairingBridge(
         nonce: randomUUID(),
         siteName: request.siteName,
         requestOrigin: request.requestOrigin,
-        workspaceName: request.workspaceName
+        workspaceName: request.workspaceName,
+        ...(request.workspaceRoot ? { workspaceRoot: request.workspaceRoot } : {}),
+        ...(request.allowedRoots ? { allowedRoots: [...request.allowedRoots] } : {})
     });
 
     return new Promise<BridgeVerdict>((resolve) => {

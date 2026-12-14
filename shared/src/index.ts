@@ -220,4 +220,8 @@ export interface Session {
   gatewayInstanceId?: string;
   /** Last time this tab re-attached to a restarted gateway. */
   lastRecoveredAt?: number;
+  /** Root ids mounted to this browser session (P2+ gateways). */
+  allowedWorkspaceIds?: string[];
+  /** Display name of the session's primary workspace root. */
+  workspaceName?: string;
 }

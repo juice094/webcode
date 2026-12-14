@@ -11,6 +11,7 @@ import {
   type SetApprovalModeMessageRequest, type SetDefaultApprovalModeMessageRequest,
 } from "./approval_mode";
 import { type SiteSelectors } from './modules/config';
+import { normalizeWorkspaceIds, normalizeWorkspaceName } from './session_fields';
 
 // Re-export shared types for convenience
 export type { Session, SiteNetworkCaptureConfig, ToolExecutionPayload, ToolExecutionTransportPayload };
@@ -197,8 +198,7 @@ export interface StatusResponse {
   approvalMode?: ApprovalMode;
   defaultAutoApproveTools?: boolean;
   defaultApprovalMode?: ApprovalMode;
-  workspaceId?: string;
-  siteId?: string;
+  workspaceId?: string; workspaceName?: string; siteId?: string;
 }
 
 export interface SuccessResponse {
@@ -227,9 +227,7 @@ export interface StoredSession {
   siteId?: string;
   targetOrigin?: string;
   targetUrl?: string;
-  allowedOrigins?: string[];
-  gatewayInstanceId?: string;
-  lastRecoveredAt?: number;
+  allowedOrigins?: string[]; gatewayInstanceId?: string; lastRecoveredAt?: number; allowedWorkspaceIds?: string[]; workspaceName?: string;
 }
 
 export type SessionDisconnectReason = "gateway_unavailable" | "invalid_token" | "invalid_session";
@@ -390,6 +388,8 @@ export function normalizeSession(value: unknown): Session | null {
     allowedOrigins: value.allowedOrigins,
     gatewayInstanceId: typeof value.gatewayInstanceId === "string" ? value.gatewayInstanceId : undefined,
     lastRecoveredAt: typeof value.lastRecoveredAt === "number" ? value.lastRecoveredAt : undefined,
+    allowedWorkspaceIds: normalizeWorkspaceIds(value.allowedWorkspaceIds),
+    workspaceName: normalizeWorkspaceName(value.workspaceName),
   };
 }
 

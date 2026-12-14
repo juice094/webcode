@@ -108,6 +108,7 @@ async function handleRequestConnect(
     port: request.port,
     requestOrigin,
     siteId: request.siteId,
+    workspaceId: request.workspaceId,
   });
   if (!result.success) {
     return { success: false, error: result.error, code: result.code };
@@ -296,6 +297,7 @@ async function getStatusResponse(targetTabId: number) {
     defaultAutoApproveTools: presetSettings.defaultAutoApproveTools,
     defaultApprovalMode: normalizeApprovalMode(presetSettings.defaultApprovalMode) ?? DEFAULT_APPROVAL_MODE,
     workspaceId: session.workspaceId ?? 'global',
+    workspaceName: session.workspaceName,
     siteId: session.siteId,
   };
 }

@@ -1,13 +1,13 @@
 import * as crypto from 'crypto';
 
-import type { StoredBridgeSession } from '../extension/sessionToken';
+import type { SessionRootBinding, StoredBridgeSession } from '../extension/sessionToken';
 import { BridgeSessionRegistry, type BridgeSessionRecord } from './sessionRegistry';
 
 export const DEFAULT_BRIDGE_CODE_TTL_MS = 60 * 1000;
 
 const MAX_PENDING_BRIDGE_CODES = 64;
 
-export interface PendingBridgeLaunch {
+export interface PendingBridgeLaunch extends SessionRootBinding {
     siteId: string;
     targetUrl: string;
 }
@@ -17,7 +17,7 @@ export interface PendingBridgeLaunch {
  * it launched for; kept as an interface so future attributes (browser label,
  * profile) do not change every call site.
  */
-export interface BrowserSessionIdentity {
+export interface BrowserSessionIdentity extends SessionRootBinding {
     siteId?: string;
 }
 
@@ -55,6 +55,7 @@ export class BridgeSessionManager {
     private readonly pendingCodes = new Map<string, PendingBridgeCode>();
     private readonly sessions: BridgeSessionRegistry;
     private readonly createSecret: RandomSecretFactory;
+    private onSessionsChanged: (() => void) | null = null;
 
     constructor(
         private bridgeCodeTtlMs = DEFAULT_BRIDGE_CODE_TTL_MS,
@@ -90,6 +91,7 @@ export class BridgeSessionManager {
 
         this.pendingCodes.set(code, {
             ...launch,
+            ...(launch.allowedRoots ? { allowedRoots: [...launch.allowedRoots] } : {}),
             expiresAt: this.now() + this.bridgeCodeTtlMs
         });
         return code;
@@ -98,7 +100,7 @@ export class BridgeSessionManager {
     getBridgeLaunch(code: string): PendingBridgeLaunch | null {
         this.cleanupExpiredCodes();
         const pending = this.pendingCodes.get(code);
-        return pending ? { siteId: pending.siteId, targetUrl: pending.targetUrl } : null;
+        return pending ? copyPendingLaunch(pending) : null;
     }
 
     consumeBridgeCode(code: string): PendingBridgeLaunch | null {
@@ -109,10 +111,12 @@ export class BridgeSessionManager {
         }
 
         this.pendingCodes.delete(code);
-        return {
-            siteId: pending.siteId,
-            targetUrl: pending.targetUrl
-        };
+        return copyPendingLaunch(pending);
+    }
+
+    /** Registers a listener fired when a live session's root mount changes. */
+    setOnSessionsChanged(handler: (() => void) | null): void {
+        this.onSessionsChanged = handler;
     }
 
     /**
@@ -120,12 +124,17 @@ export class BridgeSessionManager {
      * on first start after the upgrade, the legacy single token). Called on
      * every start; importing never mints and never resets an existing record.
      */
-    setSessionToken(token: string): void {
-        this.sessions.importToken(token);
+    setSessionToken(token: string, binding?: SessionRootBinding): void {
+        this.sessions.importToken(token, undefined, binding);
     }
 
     importSessions(records: readonly StoredBridgeSession[]): void {
         this.sessions.restore(records);
+    }
+
+    /** Revokes specific tokens (used by restore-time licensed-root filtering). */
+    revokeSessions(tokens: readonly string[]): string[] {
+        return this.sessions.revokeTokens(tokens);
     }
 
     listSessions(): StoredBridgeSession[] {
@@ -137,7 +146,19 @@ export class BridgeSessionManager {
      * session, so each browser instance holds its own token.
      */
     activateSession(identity: BrowserSessionIdentity = {}): string {
-        return this.sessions.register(identity.siteId).token;
+        return this.sessions.register(identity.siteId, identity).token;
+    }
+
+    /**
+     * Updates the root mount of an already-authenticated session and notifies
+     * the owner so the new binding is persisted.
+     */
+    updateSessionMount(token: string, binding: SessionRootBinding): BridgeSessionRecord | null {
+        const updated = this.sessions.updateMount(token, binding);
+        if (updated) {
+            this.onSessionsChanged?.();
+        }
+        return updated;
     }
 
     /**
@@ -204,4 +225,12 @@ export class BridgeSessionManager {
             this.pendingCodes.delete(oldestCode);
         }
     }
+}
+
+function copyPendingLaunch(pending: PendingBridgeCode): PendingBridgeLaunch {
+    const { expiresAt: _expiresAt, ...launch } = pending;
+    return {
+        ...launch,
+        ...(launch.allowedRoots ? { allowedRoots: [...launch.allowedRoots] } : {})
+    };
 }

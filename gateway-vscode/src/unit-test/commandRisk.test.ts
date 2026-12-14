@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as path from 'path';
 import { assessShellCommandRisk } from '../servers/commandRisk';
+import { assessCommandToolRisk } from '../servers/commandToolRisk';
 
 suite('Command Risk', () => {
   const workspaceRoot = path.resolve(process.cwd(), 'workspace');
@@ -206,5 +207,29 @@ suite('Command Risk', () => {
       }).level,
       'requires_confirmation'
     );
+  });
+
+  test('binds command approval fingerprints to the absolute cwd so sibling roots never collide', () => {
+    const rootA = path.resolve(process.cwd(), 'root-a');
+    const rootB = path.resolve(process.cwd(), 'root-b');
+    const base = {
+      command: 'git reset --hard',
+      commandPath: '.',
+      profileId: 'git-bash',
+      shellKind: 'posix' as const,
+      toolName: 'execute_command' as const
+    };
+
+    const inRootA = assessCommandToolRisk({ ...base, riskContext: { workspaceRoot: rootA, cwd: rootA } });
+    const inRootB = assessCommandToolRisk({ ...base, riskContext: { workspaceRoot: rootB, cwd: rootB } });
+    const inRootAAgain = assessCommandToolRisk({ ...base, riskContext: { workspaceRoot: rootA, cwd: rootA } });
+    const subdirA = assessCommandToolRisk({
+      ...base,
+      riskContext: { workspaceRoot: rootA, cwd: path.join(rootA, 'packages', 'app') }
+    });
+
+    assert.strictEqual(inRootA.fingerprint, inRootAAgain.fingerprint);
+    assert.notStrictEqual(inRootA.fingerprint, inRootB.fingerprint);
+    assert.notStrictEqual(inRootA.fingerprint, subdirA.fingerprint);
   });
 });

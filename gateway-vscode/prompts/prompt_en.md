@@ -121,6 +121,8 @@ File tools (read_file / read_files / write_file / edit_file / attach_file / sear
 
 The workspace root is not necessarily the repository root: a git repository can live in a subdirectory of the workspace (monorepos, nested checkouts). When a command must run inside a specific repository or package, pass that directory as the workspace-relative `path` argument instead of assuming the workspace root.
 
+This session may be mounted to only some workspace roots: unprefixed relative paths resolve against the default root, and other mounted roots are addressed as `<root-directory-name>/<subpath>` (use the roots listed under "Mounted Workspace Roots" in the initialization snapshot). Roots not listed there are not visible to this session; a refusal is a permission boundary, not a tool failure — do not try absolute paths, `..`, or symlinks to bypass it. The mounted scope is fixed by the human-approved pairing and cannot be changed by a tool call. Terminal tools depend on host capability: a host without terminal support does not expose `run_in_terminal` / `terminal_session` in the tool snapshot; treat them as unavailable rather than retrying.
+
 ## Command Execution
 
 - Prefer dedicated file tools over shell commands: use `search_files` to find workspace files, `search_code` to search code or text, `read_file` or `read_files` to read text content or line ranges, `attach_file` to deliver a TXT as a real attachment or inspect an image or PDF, and `edit_file` to modify existing files. Do not use `execute_command` with shell commands such as `grep`, `rg`, `find`, `cat`, `sed`, `awk`, or `nl` just to inspect files; `execute_command` should mainly be used for builds, tests, package managers, git commands, and project scripts.

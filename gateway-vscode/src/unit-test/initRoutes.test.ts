@@ -1,5 +1,12 @@
 import * as assert from 'assert';
+import * as os from 'os';
+import * as path from 'path';
+import express from 'express';
+import type { Server as HttpServer } from 'http';
+import type { AddressInfo } from 'net';
 
+import { createWorkspaceId } from '../gateway/bridgeRoute';
+import { registerConfigRoutes } from '../gateway/initRoutes';
 import { buildSyncedAiSites } from '../gateway/syncedSites';
 import type { ResolvedAiSiteConfig } from '../platforms';
 
@@ -52,5 +59,33 @@ suite('gateway init route helpers', () => {
 
         assert.strictEqual(syncedSites[0].capture?.adapter, 'chatgpt-delta-v1');
         assert.deepStrictEqual(syncedSites[0].capture?.channels, ['commentary']);
+    });
+
+    test('status reports licensed workspaces as basenames and null mount for unbound sessions', async () => {
+        const rootA = path.join(os.tmpdir(), 'status-root-a');
+        const rootB = path.join(os.tmpdir(), 'status-root-b');
+        const app = express();
+        registerConfigRoutes(app, { port: 0, idleTimeoutMs: 60_000, mcpServers: {}, allowedOrigins: [] }, () => undefined, undefined, {
+            getWorkspaceRoots: () => [rootA, rootB],
+            getPrimaryWorkspaceRoot: () => rootA,
+            getSession: () => null
+        });
+        const server = await new Promise<HttpServer>(resolve => {
+            const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+        });
+        const port = (server.address() as AddressInfo).port;
+        try {
+            const response = await fetch(`http://127.0.0.1:${port}/v1/status`);
+            const body = await response.json() as Record<string, unknown>;
+            assert.strictEqual(body.ok, true);
+            assert.deepStrictEqual(body.workspaces, [
+                { workspaceId: createWorkspaceId(rootA), workspaceName: path.basename(rootA), isPrimary: true },
+                { workspaceId: createWorkspaceId(rootB), workspaceName: path.basename(rootB), isPrimary: false }
+            ]);
+            assert.strictEqual(body.sessionMount, null);
+            assert.ok(!JSON.stringify(body).includes(os.tmpdir()));
+        } finally {
+            await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
+        }
     });
 });

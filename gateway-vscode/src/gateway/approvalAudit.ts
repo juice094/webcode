@@ -51,6 +51,8 @@ export interface ApprovalAuditEvent {
     sessionRef?: string;
     queueLength?: number;
     waitMs?: number;
+    /** Stable workspace root ID for per-root lock events; never an absolute path. */
+    workspaceId?: string;
 }
 
 export type ApprovalAuditSink = (event: ApprovalAuditEvent) => void;
@@ -81,7 +83,8 @@ export function formatApprovalAuditEvent(event: ApprovalAuditEvent): string {
         'status',
         'error',
         'sessionRef',
-        'queueLength'
+        'queueLength',
+        'workspaceId'
     ]);
     if (typeof event.durationMs === 'number' && Number.isFinite(event.durationMs)) {
         record.durationMs = Math.max(0, Math.trunc(event.durationMs));

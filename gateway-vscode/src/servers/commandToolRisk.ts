@@ -27,6 +27,7 @@ export function assessCommandToolRisk(options: {
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({
         command: commandLine,
         path: options.commandPath,
+        cwd: options.riskContext.cwd ?? null,
         profile: options.profileId,
         tool: options.toolName
     })).digest('hex');

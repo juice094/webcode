@@ -61,6 +61,12 @@ export interface GatewayConfig {
     sessionIdleTimeoutMinutes?: number;
     /** How long a queued writer waits for the write lock before a retryable error. */
     writeLockTimeoutMs?: number;
+    /**
+     * Default mount scope when a pairing request omits workspace ids.
+     * `primary` (default) binds only the primary root; `all` binds every
+     * licensed root (guard against legacy popups that cannot pick a root).
+     */
+    mountDefault?: 'primary' | 'all';
 }
 
 export interface StartResult {

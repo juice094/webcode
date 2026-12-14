@@ -71,6 +71,23 @@ function main(): void {
     bridgeRequestMs: 120000,
   });
   assert(storedDeadline?.bridgeRequestMs === 120000, "browser request deadline was not persisted");
+
+  const withMount = normalizeRedeemedBridgeSession({
+    ...valid,
+    success: true,
+    primaryWorkspaceId: "id-a",
+    allowedWorkspaceIds: ["id-a", "id-b"],
+    workspaceName: "agent-ops",
+  });
+  assert(withMount?.allowedWorkspaceIds?.length === 2, "allowed workspace ids retained");
+  assert(withMount?.workspaceName === "agent-ops", "workspace name retained");
+  const storedMount = normalizeSession({
+    port: 34567,
+    token: valid.token,
+    allowedWorkspaceIds: ["id-a", "id-b"],
+    workspaceName: "agent-ops",
+  });
+  assert(storedMount?.allowedWorkspaceIds?.length === 2, "allowed workspace ids persisted");
   console.log("PASS validates bridge redemption sessions and idle timeout metadata");
 }
 

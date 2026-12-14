@@ -95,6 +95,8 @@ export async function handleHandshake(
     idleTimeoutMs: session.idleTimeoutMs,
     bridgeRequestMs: session.bridgeRequestMs,
     gatewayInstanceId: session.gatewayInstanceId,
+    allowedWorkspaceIds: session.allowedWorkspaceIds,
+    workspaceName: session.workspaceName,
   });
   return { success: true, targetUrl: session.targetUrl };
 }
@@ -110,6 +112,9 @@ interface BindSessionOptions {
   bridgeRequestMs?: number;
   /** Absent when an older gateway did not report its instance id. */
   gatewayInstanceId?: string;
+  /** Mounted root ids reported by P2+ gateways; absent on older gateways. */
+  allowedWorkspaceIds?: string[];
+  workspaceName?: string;
 }
 
 export async function bindSession(tabId: number, options: BindSessionOptions) {
@@ -130,6 +135,8 @@ export async function bindSession(tabId: number, options: BindSessionOptions) {
     targetOrigin: options.targetOrigin,
     targetUrl: options.targetUrl,
     gatewayInstanceId: options.gatewayInstanceId,
+    ...(options.allowedWorkspaceIds ? { allowedWorkspaceIds: options.allowedWorkspaceIds } : {}),
+    ...(options.workspaceName ? { workspaceName: options.workspaceName } : {}),
   };
   await saveSession(tabId, session);
   scheduleSessionExpiryCheck(tabId, lastGatewayActivityAt, options.idleTimeoutMs);
@@ -265,6 +272,8 @@ export type RequestConnectionParams = {
   port: number;
   requestOrigin: string;
   siteId?: string;
+  /** Target workspace root id for a multi-root daemon; omitted = gateway primary root. */
+  workspaceId?: string;
 };
 
 export type RequestConnectionResult =
@@ -288,6 +297,7 @@ export async function requestBridgeConnection(
       body: JSON.stringify({
         requestOrigin: params.requestOrigin,
         ...(params.siteId ? { siteId: params.siteId } : {}),
+        ...(params.workspaceId ? { workspaceId: params.workspaceId } : {}),
       }),
     });
   } catch {
@@ -336,6 +346,8 @@ export async function requestBridgeConnection(
     targetUrl: session.targetUrl,
     idleTimeoutMs: session.idleTimeoutMs,
     bridgeRequestMs: session.bridgeRequestMs,
+    allowedWorkspaceIds: session.allowedWorkspaceIds,
+    workspaceName: session.workspaceName,
   });
 
   return { success: true, targetUrl: session.targetUrl };

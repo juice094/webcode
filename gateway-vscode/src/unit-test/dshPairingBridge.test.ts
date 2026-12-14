@@ -52,9 +52,36 @@ suite('DSH pairing bridge (S3)', () => {
             assert.strictEqual(body.siteName, PROMPT.siteName);
             assert.strictEqual(body.requestOrigin, PROMPT.requestOrigin);
             assert.strictEqual(body.workspaceName, PROMPT.workspaceName);
+            assert.strictEqual('workspaceRoot' in body, false, '未绑定根时不发送空 workspaceRoot');
             assert.strictEqual(typeof body.nonce, 'string');
             assert.ok((body.nonce as string).length >= 16, 'nonce 应有足够熵');
             assert.match(bridge.captured[0].headers['content-type'] ?? '', /application\/json/);
+        } finally {
+            await bridge.close();
+        }
+    });
+
+    test('桥载荷携带完整 workspaceRoot 与 allowedRoots，既有 4 字段保持不变', async () => {
+        const bridge = await startMockBridge((_captured, res) => {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ approved: true }));
+        });
+        const boundPrompt: SessionRequestPrompt = {
+            ...PROMPT,
+            workspaceRoot: 'C:\\work\\agent-ops',
+            allowedRoots: ['C:\\work\\agent-ops', 'C:\\work\\.gray\\subagents'],
+            workspaceNames: ['agent-ops', 'subagents']
+        };
+        try {
+            const ui = createDshPairingUI('reject', silentSink, { url: bridge.url, timeoutMs: 2000 });
+            assert.strictEqual(await ui.confirmSessionRequest(boundPrompt), true);
+            const body = bridge.captured[0].body;
+            assert.strictEqual(body.siteName, PROMPT.siteName);
+            assert.strictEqual(body.requestOrigin, PROMPT.requestOrigin);
+            assert.strictEqual(body.workspaceName, PROMPT.workspaceName);
+            assert.strictEqual(body.workspaceRoot, 'C:\\work\\agent-ops');
+            assert.deepStrictEqual(body.allowedRoots, ['C:\\work\\agent-ops', 'C:\\work\\.gray\\subagents']);
+            assert.strictEqual(typeof body.nonce, 'string');
         } finally {
             await bridge.close();
         }

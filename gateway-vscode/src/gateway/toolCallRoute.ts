@@ -20,13 +20,10 @@ import type { GatewayRuntimeTraceSink } from './runtimeTrace';
 import type { CommandApprovalManager } from './commandApproval';
 import type { ApprovalAuditSink } from './approvalAudit';
 import { auditEvent } from './approvalAuditEvents';
+import type { BridgeSessionRecord } from './bridgeSession';
 import type { ToolConcurrencyGate } from './toolConcurrency';
-import {
-    isWriteLockedTool,
-    WRITE_LOCK_REVOKED_TEXT,
-    WRITE_LOCK_TIMEOUT_TEXT,
-    type WriteLock
-} from './writeLock';
+import type { WriteLockManager } from './writeLockManager';
+import { runWriteLocked } from './writeLockRoute';
 import type { BridgeSessionRequest } from './middleware';
 import {
     executeWithTelemetry,
@@ -42,7 +39,7 @@ export type ToolCallHandlerOptions = {
     /** Bounds how many calls execute at once; omitted means unbounded (tests). */
     concurrencyGate?: ToolConcurrencyGate;
     commandApprovalManager: CommandApprovalManager;
-    createToolExecutionContext: () => ToolExecutionContext;
+    createToolExecutionContext: (session?: BridgeSessionRecord | null) => ToolExecutionContext;
     error: GatewayErrorLogger;
     getToolCallTimeoutMs?: () => number;
     getToolDefinition: (name: string) => ToolDefinition | null;
@@ -75,7 +72,7 @@ export type ToolCallHandlerOptions = {
      * runGated, right before execution; omitted means no locking (tests and
      * callers that have not been wired yet).
      */
-    writeLock?: WriteLock;
+    writeLock?: WriteLockManager;
 };
 
 export function createToolCallHandler(options: ToolCallHandlerOptions): express.RequestHandler {
@@ -98,7 +95,8 @@ export function createToolCallHandler(options: ToolCallHandlerOptions): express.
         // an in-flight snapshot key.
         const callId = parsed.internalCallId ?? randomUUID();
         const controller = new AbortController();
-        const sessionToken = (req as BridgeSessionRequest).bridgeSession?.token;
+        const bridgeSession = (req as BridgeSessionRequest).bridgeSession;
+        const sessionToken = bridgeSession?.token;
         options.onToolCallStart?.({ callId, toolName: parsed.name, args: parsed.args, controller, sessionToken });
 
         // A disconnected client can no longer receive a result, so the work must
@@ -115,7 +113,7 @@ export function createToolCallHandler(options: ToolCallHandlerOptions): express.
             const localTool = options.localTools.get(parsed.name);
             if (localTool) {
                 await executeLocalTool({
-                    callId, controller, deps, localTool, options, request: parsed, res, sessionToken, toolStart
+                    bridgeSession, callId, controller, deps, localTool, options, request: parsed, res, sessionToken, toolStart
                 });
                 return;
             }
@@ -146,7 +144,7 @@ export function createToolCallHandler(options: ToolCallHandlerOptions): express.
                 () => executeWithTelemetry({
                     backend: { kind: 'remote', route },
                     callId,
-                    contextFactory: options.createToolExecutionContext,
+                    contextFactory: () => options.createToolExecutionContext(bridgeSession),
                     controller,
                     deps,
                     request: parsed,
@@ -192,7 +190,7 @@ export function createToolPreflightHandler(options: ToolCallHandlerOptions): exp
         }
 
         try {
-            const context = options.createToolExecutionContext();
+            const context = options.createToolExecutionContext((req as BridgeSessionRequest).bridgeSession);
             const preflight = await localTool.assessRisk(parsed.args, context);
             const { level, reasons } = preflight.assessment;
             options.audit?.(auditEvent('preflight_assessed', parsed, { level, reasons }));
@@ -243,6 +241,7 @@ export function createToolApprovalHandler(
 }
 
 type LocalToolExecutionInput = {
+    bridgeSession: BridgeSessionRecord | undefined;
     callId: string;
     controller: AbortController;
     deps: ToolExecutionDeps;
@@ -255,8 +254,8 @@ type LocalToolExecutionInput = {
 };
 
 async function executeLocalTool(input: LocalToolExecutionInput): Promise<void> {
-    const { callId, controller, deps, localTool, options, request, res, sessionToken, toolStart } = input;
-    const context = options.createToolExecutionContext();
+    const { bridgeSession, callId, controller, deps, localTool, options, request, res, sessionToken, toolStart } = input;
+    const context = options.createToolExecutionContext(bridgeSession);
     const authorized = await authorizeLocalTool(options, {
         localTool, request, context, res, call: { callId, toolStart }
     });
@@ -265,7 +264,7 @@ async function executeLocalTool(input: LocalToolExecutionInput): Promise<void> {
     }
 
     await runGated(options, controller, () => runWriteLocked(
-        { callId, controller, options, request, res, sessionToken, toolStart },
+        { callId, context, controller, options, request, res, sessionToken, toolStart },
         () => executeWithTelemetry({
             backend: { kind: 'local', tool: localTool },
             callId,
@@ -277,64 +276,6 @@ async function executeLocalTool(input: LocalToolExecutionInput): Promise<void> {
             toolStart
         })
     ));
-}
-
-type WriteLockedRunInput = {
-    callId: string;
-    controller: AbortController;
-    options: ToolCallHandlerOptions;
-    request: ParsedToolCallRequest;
-    res: Response;
-    sessionToken: string | undefined;
-    toolStart: number;
-};
-
-/**
- * Serializes mutating tool calls across browser sessions (design D3). Runs
- * after runGated and right before execution: read-class tools and third-party
- * MCP tools pass straight through, writers acquire the per-gateway lock and
- * queue FIFO. A queued writer that overruns the timeout gets a retryable 423
- * error; a session revoked while waiting (expiry, disconnect-browsers) gets
- * 403 so the bridge runs its session_recovery flow; a client that disconnects
- * while queued is cancelled without executing.
- */
-async function runWriteLocked(input: WriteLockedRunInput, execute: () => Promise<void>): Promise<void> {
-    const { callId, controller, options, request, res, sessionToken, toolStart } = input;
-    const lock = options.writeLock;
-    if (!lock || !isWriteLockedTool(request.name) || !sessionToken) {
-        await execute();
-        return;
-    }
-
-    const result = await lock.acquire(sessionToken, controller.signal);
-    const call = { callId, toolName: request.name, toolStart };
-    if (result.status === 'timeout') {
-        options.log(
-            `   ⏳ Write lock wait timed out for ${request.name} ` +
-            `(holder=${result.holderRef ?? 'none'}, waited ${result.waitMs}ms).`
-        );
-        rejectToolCallResult(options.onToolCallResult, call, 'rejected', 'write-lock-timeout');
-        sendToolError(res, 423, WRITE_LOCK_TIMEOUT_TEXT);
-        return;
-    }
-    if (result.status === 'revoked') {
-        rejectToolCallResult(options.onToolCallResult, call, 'rejected', 'write-lock-revoked');
-        sendToolError(res, 403, WRITE_LOCK_REVOKED_TEXT);
-        return;
-    }
-    if (result.status === 'cancelled') {
-        rejectToolCallResult(options.onToolCallResult, call, 'cancelled');
-        return;
-    }
-
-    try {
-        if (controller.signal.aborted) {
-            return;
-        }
-        await execute();
-    } finally {
-        lock.release(sessionToken);
-    }
 }
 
 function runGated(

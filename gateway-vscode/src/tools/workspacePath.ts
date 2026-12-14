@@ -25,6 +25,31 @@ export const WORKSPACE_COMMAND_PATH_DESCRIPTION =
 
 export type WorkspaceRootsInput = string | readonly string[] | null;
 
+const DEFAULT_WRITE_LOCK_PATH = '.';
+const TRAILING_PATH_SEPARATORS_PATTERN = /[\\/]+$/;
+
+/** Canonical root key: resolved lexical path, no trailing separator, case-folded on Windows. */
+export function normalizeWorkspaceRootKey(root: string): string {
+    const resolved = path.resolve(path.normalize(root));
+    const filesystemRoot = path.parse(resolved).root;
+    const trimmed = resolved === filesystemRoot
+        ? resolved
+        : resolved.replace(TRAILING_PATH_SEPARATORS_PATTERN, '');
+    return process.platform === 'win32' ? trimmed.toLowerCase() : trimmed;
+}
+
+/** True when `candidate` equals or sits beneath one of `roots` (case-aware per platform). */
+export function isWorkspacePathInsideRoots(candidate: string, roots: readonly string[]): boolean {
+    return roots.some(root => {
+        const relative = path.relative(root, candidate);
+        return relative === '' || (
+            relative !== '..' &&
+            !relative.startsWith(`..${path.sep}`) &&
+            !path.isAbsolute(relative)
+        );
+    });
+}
+
 /** Workspace folders a tool call may address: every workspace folder of the gateway host. */
 export function getContextWorkspaceRoots(context: {
     workspaceRoot: string | null;
@@ -74,6 +99,60 @@ export async function resolveWorkspaceRelativeDirectory(
         throw new Error(`path must point to a directory: ${resolved.relativePath}`);
     }
     return resolved;
+}
+
+/**
+ * Resolves the workspace root that a mutating tool call will actually touch.
+ * Existing targets (or their deepest existing ancestor) are resolved through
+ * realpath so a symlink into a sibling root takes that root's lock. Invalid or
+ * unresolvable input falls back without throwing; the tool reports its own
+ * argument error afterwards.
+ */
+export async function resolveWriteLockRoot(
+    workspaceRoots: WorkspaceRootsInput,
+    _toolName: string,
+    args: Record<string, unknown>,
+    fallbackRoot: string | null
+): Promise<string | null> {
+    try {
+        const roots = normalizeWorkspaceRoots(workspaceRoots);
+        const relativeInput = normalizeWorkspaceRelativePathInput(
+            args.path ?? DEFAULT_WRITE_LOCK_PATH,
+            { allowEmptyAsRoot: true }
+        );
+        const { root: baseRoot, relativePath } = pickBaseRoot(roots, relativeInput);
+        const allowedDirectories = await getAllowedWorkspaceDirectories(roots);
+        const absolutePath = path.resolve(baseRoot, relativePath);
+        if (!isAllowedPath(absolutePath, allowedDirectories)) {
+            return fallbackRoot;
+        }
+
+        const realTarget = await resolveDeepestExistingRealPath(absolutePath);
+        if (!realTarget || !isAllowedPath(realTarget, allowedDirectories)) {
+            return fallbackRoot;
+        }
+        return allowedDirectories.find(directory => isAllowedPath(realTarget, [directory])) ?? fallbackRoot;
+    } catch {
+        return fallbackRoot;
+    }
+}
+
+async function resolveDeepestExistingRealPath(targetPath: string): Promise<string | null> {
+    let currentPath = targetPath;
+    while (true) {
+        try {
+            return await fs.realpath(currentPath);
+        } catch (error: unknown) {
+            if (!hasErrorCode(error, 'ENOENT') && !hasErrorCode(error, 'ENOTDIR')) {
+                return null;
+            }
+        }
+        const parentPath = path.dirname(currentPath);
+        if (parentPath === currentPath) {
+            return null;
+        }
+        currentPath = parentPath;
+    }
 }
 
 function normalizeWorkspaceRoots(workspaceRoots: WorkspaceRootsInput): string[] {

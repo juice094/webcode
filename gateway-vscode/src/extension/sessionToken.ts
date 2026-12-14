@@ -13,8 +13,14 @@
 export const SESSION_TOKEN_KEY_PREFIX = 'webcode.bridgeToken.';
 export const SESSION_STATE_KEY_PREFIX = 'webcode.bridgeSessions.';
 
+/** Optional workspace-root mount sealed onto a bridge session (W2-P2). */
+export interface SessionRootBinding {
+    allowedRoots?: readonly string[];
+    primaryRoot?: string;
+}
+
 /** Shape of one row in the persisted session table. */
-export interface StoredBridgeSession {
+export interface StoredBridgeSession extends SessionRootBinding {
     token: string;
     siteId: string;
     connectedAt: number;
@@ -67,8 +73,15 @@ export function createWorkspaceSessionStore(options: CreateSessionStoreOptions):
     return {
         load: () => Promise.resolve(normalizeStoredSessions(options.memento.get(key))),
         save: async sessions => {
-            await options.memento.update(key, sessions.map(session => ({ ...session })));
+            await options.memento.update(key, sessions.map(cloneStoredSession));
         }
+    };
+}
+
+function cloneStoredSession(session: StoredBridgeSession): StoredBridgeSession {
+    return {
+        ...session,
+        ...(session.allowedRoots ? { allowedRoots: [...session.allowedRoots] } : {})
     };
 }
 
@@ -81,7 +94,7 @@ function normalizeStoredSessions(raw: unknown): StoredBridgeSession[] | null {
         if (!isStoredSession(entry)) {
             return null;
         }
-        sessions.push({ ...entry });
+        sessions.push(cloneStoredSession(entry));
     }
     return sessions;
 }
@@ -94,7 +107,29 @@ function isStoredSession(value: unknown): value is StoredBridgeSession {
     return typeof record.token === 'string' && record.token.length > 0
         && typeof record.siteId === 'string'
         && typeof record.connectedAt === 'number' && Number.isFinite(record.connectedAt)
-        && typeof record.lastSeenAt === 'number' && Number.isFinite(record.lastSeenAt);
+        && typeof record.lastSeenAt === 'number' && Number.isFinite(record.lastSeenAt)
+        && isValidRootBinding(record);
+}
+
+/**
+ * Legacy 4-field rows carry neither field. When `allowedRoots` is present it
+ * must be a non-empty list of non-empty paths, and `primaryRoot` (when given)
+ * must be one of them; a lone `primaryRoot` without `allowedRoots` would be
+ * ignored by the workspace view and silently widen access, so it is rejected.
+ */
+function isValidRootBinding(record: Record<string, unknown>): boolean {
+    if (record.allowedRoots === undefined) {
+        return record.primaryRoot === undefined;
+    }
+    if (!Array.isArray(record.allowedRoots) || record.allowedRoots.length === 0
+        || !record.allowedRoots.every(root => typeof root === 'string' && root.trim().length > 0)) {
+        return false;
+    }
+    if (record.primaryRoot === undefined) {
+        return true;
+    }
+    return typeof record.primaryRoot === 'string' && record.primaryRoot.trim().length > 0
+        && (record.allowedRoots as readonly unknown[]).includes(record.primaryRoot);
 }
 
 export interface MigrateLegacySessionOptions {

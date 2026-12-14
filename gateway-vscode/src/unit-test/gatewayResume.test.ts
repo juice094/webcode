@@ -1,12 +1,16 @@
 import './vscodeStub';
 
 import * as assert from 'assert';
+import * as os from 'os';
+import * as path from 'path';
 import { BRIDGE_MIN_EXTENSION_VERSION, BRIDGE_PROTOCOL_VERSION, PROTOCOL } from '@webcode/shared';
 import type * as vscode from 'vscode';
 
 import { GatewayManager } from '../gateway';
+import { createWorkspaceId } from '../gateway/bridgeRoute';
 import type { GatewayConfig } from '../gateway/types';
-import type { Logger } from '../host/types';
+import { createDshHostServices } from '../host/dshHost';
+import type { GatewayHostServices, Logger } from '../host/types';
 import {
     sessionTokenKey,
     type BridgeSessionPersistence,
@@ -79,7 +83,7 @@ function createFakeSecrets(initial?: string): FakeSecrets {
     };
 }
 
-function createManager(): GatewayManager {
+function createManager(host?: GatewayHostServices): GatewayManager {
     const context = {
         extension: { packageJSON: { version: TEST_EXTENSION_VERSION } }
     } as unknown as vscode.ExtensionContext;
@@ -88,7 +92,7 @@ function createManager(): GatewayManager {
         warn: () => undefined,
         error: () => undefined
     };
-    return new GatewayManager(logger, process.cwd(), context);
+    return new GatewayManager(logger, process.cwd(), context, host ? { host } : {});
 }
 
 function createTestConfig(port: number): GatewayConfig {
@@ -293,6 +297,116 @@ suite('Gateway resume across restarts', () => {
             const restarted = await manager.start(createTestConfig(started.port), { preserveBridgeSession: true });
             const after = (await requestStatus(restarted.port, token)).body ?? {};
             assert.notStrictEqual(after.gatewayInstanceId, firstInstanceId, 'a restart must change the instance id');
+        } finally {
+            await manager.stop();
+        }
+    });
+
+    test('restore converges bound sessions onto licensed roots and revokes removed primary roots', async function () {
+        this.timeout(20000);
+        const rootA = path.join(os.tmpdir(), 'resume-root-a');
+        const rootB = path.join(os.tmpdir(), 'resume-root-b');
+        const rootGone = path.join(os.tmpdir(), 'resume-root-gone');
+        const now = Date.now();
+        const store = createMemoryStore();
+        store.rows = [
+            { token: 'legacy-unbound', siteId: 'chatgpt', connectedAt: 1, lastSeenAt: now },
+            { token: 'bound-a', siteId: 'chatgpt', connectedAt: 2, lastSeenAt: now, primaryRoot: rootA, allowedRoots: [rootA, rootGone] },
+            { token: 'bound-b', siteId: 'chatgpt', connectedAt: 3, lastSeenAt: now, primaryRoot: rootB, allowedRoots: [rootB] },
+            { token: 'bound-gone', siteId: 'chatgpt', connectedAt: 4, lastSeenAt: now, primaryRoot: rootGone, allowedRoots: [rootGone] }
+        ];
+        const host = createDshHostServices({ workspaceRoots: [rootA, rootB], sink: () => undefined });
+        const manager = createManager(host);
+        manager.setResumeState({ sessionStore: store, lastInterrupted: null });
+
+        try {
+            const started = await manager.start(createTestConfig(DYNAMIC_PORT));
+            const port = started.port;
+
+            assert.strictEqual((await requestStatus(port, 'legacy-unbound')).status, 200);
+            assert.strictEqual((await requestStatus(port, 'bound-a')).status, 200);
+            assert.strictEqual((await requestStatus(port, 'bound-b')).status, 200);
+            assert.strictEqual((await requestStatus(port, 'bound-gone')).status, 403);
+
+            const statusA = (await requestStatus(port, 'bound-a')).body ?? {};
+            assert.deepStrictEqual(statusA.sessionMount, {
+                primaryWorkspaceId: createWorkspaceId(rootA),
+                allowedWorkspaceIds: [createWorkspaceId(rootA)]
+            });
+            assert.deepStrictEqual(statusA.workspaces, [
+                { workspaceId: createWorkspaceId(rootA), workspaceName: path.basename(rootA), isPrimary: true },
+                { workspaceId: createWorkspaceId(rootB), workspaceName: path.basename(rootB), isPrimary: false }
+            ]);
+            assert.ok(!JSON.stringify(statusA).includes(os.tmpdir()), 'status must not leak absolute paths');
+
+            const statusB = (await requestStatus(port, 'bound-b')).body ?? {};
+            assert.deepStrictEqual(statusB.sessionMount, {
+                primaryWorkspaceId: createWorkspaceId(rootB),
+                allowedWorkspaceIds: [createWorkspaceId(rootB)]
+            });
+            const legacy = (await requestStatus(port, 'legacy-unbound')).body ?? {};
+            assert.strictEqual(legacy.sessionMount, null);
+
+            const persisted = store.rows ?? [];
+            assert.deepStrictEqual(persisted.map(row => row.token), ['legacy-unbound', 'bound-a', 'bound-b']);
+            assert.deepStrictEqual(persisted.find(row => row.token === 'bound-a')?.allowedRoots, [rootA]);
+        } finally {
+            await manager.stop();
+        }
+    });
+
+    test('pairs a secondary root, exposes its mount in /v1/status, and persists updateSessionMount', async function () {
+        this.timeout(20000);
+        const rootA = path.join(os.tmpdir(), 'mount-root-a');
+        const rootB = path.join(os.tmpdir(), 'mount-root-b');
+        const store = createMemoryStore();
+        const host = createDshHostServices({ workspaceRoots: [rootA, rootB], sink: () => undefined });
+        const manager = createManager(host);
+        manager.setResumeState({ sessionStore: store, lastInterrupted: null });
+        const prompts: string[] = [];
+        manager.setSessionRequestConfirmationHandler(prompt => {
+            prompts.push(prompt.workspaceRoot ?? '');
+            return Promise.resolve(true);
+        });
+
+        try {
+            const started = await manager.start(createTestConfig(DYNAMIC_PORT));
+            const pairResponse = await fetch(`http://127.0.0.1:${started.port}/v1/session/request`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Origin: BRIDGE_EXTENSION_ORIGIN },
+                body: JSON.stringify({ requestOrigin: TEST_SITE.address, workspaceId: createWorkspaceId(rootB) })
+            });
+            const pairBody = await pairResponse.json() as { bridgeCode: string };
+            assert.strictEqual(pairResponse.status, 200);
+            assert.deepStrictEqual(prompts, [rootB]);
+
+            const redeemResponse = await fetch(`http://127.0.0.1:${started.port}/v1/bridge/redeem`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Origin: BRIDGE_EXTENSION_ORIGIN },
+                body: JSON.stringify({
+                    bridgeCode: pairBody.bridgeCode,
+                    browserExtensionVersion: TEST_EXTENSION_VERSION,
+                    bridgeProtocolVersion: BRIDGE_PROTOCOL_VERSION
+                })
+            });
+            const redeemed = await redeemResponse.json() as { token: string; workspaceId: string };
+            assert.strictEqual(redeemed.workspaceId, createWorkspaceId(rootB));
+
+            const before = (await requestStatus(started.port, redeemed.token)).body ?? {};
+            assert.deepStrictEqual(before.sessionMount, {
+                primaryWorkspaceId: createWorkspaceId(rootB),
+                allowedWorkspaceIds: [createWorkspaceId(rootB)]
+            });
+
+            manager.updateSessionMount(redeemed.token, { primaryRoot: rootA, allowedRoots: [rootA, rootB] });
+            await new Promise(resolve => setImmediate(resolve));
+            const after = (await requestStatus(started.port, redeemed.token)).body ?? {};
+            assert.deepStrictEqual(after.sessionMount, {
+                primaryWorkspaceId: createWorkspaceId(rootA),
+                allowedWorkspaceIds: [createWorkspaceId(rootA), createWorkspaceId(rootB)]
+            });
+            assert.deepStrictEqual(store.rows?.[0].allowedRoots, [rootA, rootB]);
+            assert.strictEqual(store.rows?.[0].primaryRoot, rootA);
         } finally {
             await manager.stop();
         }

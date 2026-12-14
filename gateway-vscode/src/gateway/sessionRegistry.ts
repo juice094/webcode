@@ -1,6 +1,6 @@
 import * as crypto from 'crypto';
 
-import type { StoredBridgeSession } from '../extension/sessionToken';
+import type { SessionRootBinding, StoredBridgeSession } from '../extension/sessionToken';
 
 export const UNKNOWN_SITE_ID = 'unknown';
 
@@ -12,7 +12,7 @@ export const UNKNOWN_SITE_ID = 'unknown';
  * that stops talking eventually becomes sweepable (see
  * `setIdleTimeoutMs`; 0 disables expiry).
  */
-export interface BridgeSessionRecord {
+export interface BridgeSessionRecord extends SessionRootBinding {
     token: string;
     siteId: string;
     connectedAt: number;
@@ -23,6 +23,16 @@ type RandomSecretFactory = () => string;
 
 function createRandomSecret(): string {
     return crypto.randomBytes(32).toString('base64url');
+}
+
+function copyRootBinding(binding?: SessionRootBinding): SessionRootBinding {
+    if (!binding) {
+        return {};
+    }
+    return {
+        ...(binding.allowedRoots ? { allowedRoots: [...binding.allowedRoots] } : {}),
+        ...(binding.primaryRoot !== undefined ? { primaryRoot: binding.primaryRoot } : {})
+    };
 }
 
 /**
@@ -46,7 +56,7 @@ export class BridgeSessionRegistry {
     }
 
     /** Mints a fresh token and registers a new session for it. */
-    register(siteId: string | undefined): BridgeSessionRecord {
+    register(siteId: string | undefined, binding?: SessionRootBinding): BridgeSessionRecord {
         this.sweepExpired();
         let token = this.createSecret();
         while (this.sessions.has(token)) {
@@ -57,7 +67,8 @@ export class BridgeSessionRegistry {
             token,
             siteId: siteId?.trim() ? siteId : UNKNOWN_SITE_ID,
             connectedAt: timestamp,
-            lastSeenAt: timestamp
+            lastSeenAt: timestamp,
+            ...copyRootBinding(binding)
         };
         this.sessions.set(token, record);
         return record;
@@ -68,7 +79,7 @@ export class BridgeSessionRegistry {
      * session table). Never mints, never overwrites an existing record, and
      * never reports the session as freshly connected.
      */
-    importToken(token: string, siteId?: string): BridgeSessionRecord {
+    importToken(token: string, siteId?: string, binding?: SessionRootBinding): BridgeSessionRecord {
         const existing = this.sessions.get(token);
         if (existing) {
             return existing;
@@ -78,10 +89,34 @@ export class BridgeSessionRegistry {
             token,
             siteId: siteId?.trim() ? siteId : UNKNOWN_SITE_ID,
             connectedAt: timestamp,
-            lastSeenAt: timestamp
+            lastSeenAt: timestamp,
+            ...copyRootBinding(binding)
         };
         this.sessions.set(token, record);
         return record;
+    }
+
+    /** Replaces a live session's root mount; returns null when the token is unknown. */
+    updateMount(token: string, binding: SessionRootBinding): BridgeSessionRecord | null {
+        const existing = this.sessions.get(token);
+        if (!existing) {
+            return null;
+        }
+        const { allowedRoots: _allowedRoots, primaryRoot: _primaryRoot, ...base } = existing;
+        const updated: BridgeSessionRecord = { ...base, ...copyRootBinding(binding) };
+        this.sessions.set(token, updated);
+        return updated;
+    }
+
+    /** Revokes specific tokens (e.g. restore-time licensed-root filtering). */
+    revokeTokens(tokens: readonly string[]): string[] {
+        const revoked: string[] = [];
+        for (const token of tokens) {
+            if (this.sessions.delete(token)) {
+                revoked.push(token);
+            }
+        }
+        return revoked;
     }
 
     /**
@@ -124,7 +159,7 @@ export class BridgeSessionRegistry {
     /** Restores a persisted session table (e.g. from workspaceState). */
     restore(records: readonly StoredBridgeSession[]): void {
         for (const record of records) {
-            this.sessions.set(record.token, { ...record });
+            this.sessions.set(record.token, { ...record, ...copyRootBinding(record) });
         }
         this.sweepExpired();
     }
@@ -134,7 +169,7 @@ export class BridgeSessionRegistry {
         this.sweepExpired();
         return [...this.sessions.values()]
             .sort((left, right) => left.connectedAt - right.connectedAt || left.token.localeCompare(right.token))
-            .map(record => ({ ...record }));
+            .map(record => ({ ...record, ...copyRootBinding(record) }));
     }
 
     clear(): void {

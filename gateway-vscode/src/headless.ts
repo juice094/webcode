@@ -220,7 +220,8 @@ async function main(): Promise<void> {
         allowedOrigins,
         aiSites,
         commandShellPath,
-        commandRequireApproval: true
+        commandRequireApproval: true,
+        mountDefault: env.WEBCODE_MOUNT_DEFAULT === 'all' ? 'all' : 'primary'
     };
 
     const started = await manager.start(config);

@@ -1,3 +1,4 @@
+import * as path from 'path';
 import type { SkillSummary } from '../skillManager';
 import type { LocalTool, ToolDefinition } from './types';
 import { textResult } from './result';
@@ -27,9 +28,33 @@ export const getCapabilitySnapshotTool: LocalTool = {
     async execute(_args, context) {
         const groups = context.listTools() as ToolGroup[];
         const skills = await context.skillManager.listSkills(context.skillDirectories);
-        return textResult(formatCapabilitySnapshot(groups, skills));
+        const roots = context.workspaceRoots ?? (context.workspaceRoot ? [context.workspaceRoot] : []);
+        const workspaceSection = formatMountedWorkspaceRoots(roots, context.workspaceRoot);
+        return textResult(`${workspaceSection}\n\n${formatCapabilitySnapshot(groups, skills)}`);
     }
 };
+
+/**
+ * Lists what this pairing session is actually mounted to: directory names only
+ * (no absolute paths), with the default root marked. The set is decided by the
+ * pairing approval, so the model must treat unlisted roots as out of scope.
+ */
+function formatMountedWorkspaceRoots(roots: readonly string[], primaryRoot: string | null): string {
+    const lines: string[] = ['# Mounted Workspace Roots', ''];
+    if (roots.length === 0) {
+        lines.push('(no workspace folder is mounted in this session)');
+        return lines.join('\n');
+    }
+    for (const root of roots) {
+        const label = path.basename(root) || root;
+        lines.push(`- ${label}${root === primaryRoot ? ' (default root)' : ''}`);
+    }
+    lines.push(
+        '',
+        'Unprefixed relative paths resolve against the default root. Other mounted roots are addressed as `<root-directory-name>/<subpath>`. Roots not listed here are not visible to this session; refusal is a permission boundary, not a tool failure. Do not try absolute paths, `..`, or symlinks to escape it.'
+    );
+    return lines.join('\n');
+}
 
 function formatCapabilitySnapshot(groups: ToolGroup[], skills: SkillSummary[]): string {
     const lines: string[] = ['# Available Tools', ''];

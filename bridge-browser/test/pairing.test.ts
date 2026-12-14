@@ -37,6 +37,8 @@ async function main(): Promise<void> {
   assertEqual(parsePingResponse({ ...multi, sessionCount: -1 }, 34567)?.sessionCount, undefined, "negative count degrades to unknown");
   assertEqual(parsePingResponse({ ...multi, sessionCount: 1.5 }, 34567)?.sessionCount, undefined, "fractional count degrades to unknown");
 
+  assertWorkspaceDiscovery(ping);
+
   const sorted = sortGateways([
     { port: 34569, workspaceName: "c", sessionActive: false },
     { port: 34567, workspaceName: "a", sessionActive: true },
@@ -64,6 +66,7 @@ async function main(): Promise<void> {
   const limited = await readPairingErrorCode(new Response("nope", { status: 429 }));
   assertEqual(limited, "rate-limited", "429 without body maps to rate limiting");
   assert(describePairingError("declined").includes("declined"), "declined text");
+  await assertWorkspaceErrors();
   assertEqual(describePairingError("invalid-sender").length > 0, true, "unknown codes still get text");
 
   assertEqual(pairingCodeForRedemptionFailure(409), "version-mismatch", "redeem 409 maps to version-mismatch");
@@ -72,6 +75,30 @@ async function main(): Promise<void> {
   assertEqual(pairingCodeForRedemptionFailure(undefined), "invalid-response", "network failure keeps the generic code");
 
   console.log("PASS scans bridge ports and validates pairing discovery payloads");
+}
+
+function assertWorkspaceDiscovery(ping: Record<string, unknown>): void {
+  const rootedPing = {
+    ...ping,
+    workspaces: [
+      { workspaceId: "id-a", workspaceName: "agent-ops" },
+      { workspaceId: "id-b", workspaceName: "subagents" }
+    ]
+  };
+  const rooted = parsePingResponse(rootedPing, 34567);
+  assertEqual(rooted?.workspaces?.length, 2, "multi-root workspaces kept");
+  assertEqual(rooted?.workspaces?.[1].workspaceName, "subagents", "workspace names kept");
+  assertEqual(parsePingResponse({ ...ping, workspaces: [{ workspaceId: "", workspaceName: "x" }] }, 34567)?.workspaces, undefined, "malformed workspace entry ignored");
+  assertEqual(parsePingResponse({ ...ping, workspaces: "nope" }, 34567)?.workspaces, undefined, "non-array workspaces ignored");
+  assertEqual(parsePingResponse(ping, 34567)?.workspaces, undefined, "legacy ping has no workspaces");
+  assertEqual(isPairingMessageRequest({ type: "REQUEST_CONNECT", port: 34567, workspaceId: "id-b" }), true, "connect with workspaceId accepted");
+  assertEqual(isPairingMessageRequest({ type: "REQUEST_CONNECT", port: 34567, workspaceId: 7 }), false, "non-string workspaceId rejected");
+}
+
+async function assertWorkspaceErrors(): Promise<void> {
+  const unknownWs = await readPairingErrorCode(new Response(JSON.stringify({ error: "unknown-workspace" }), { status: 409 }));
+  assertEqual(unknownWs, "unknown-workspace", "unknown-workspace code preserved");
+  assert(describePairingError("unknown-workspace").length > 0, "unknown-workspace text");
 }
 
 void main();

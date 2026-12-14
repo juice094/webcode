@@ -135,4 +135,58 @@ suite('Bridge session security', () => {
         manager.setSessionToken('legacy-token');
         assert.strictEqual(manager.getSessionCount(), 2);
     });
+
+    test('seals the workspace root binding into launch codes and passes it through consumption', () => {
+        const manager = new BridgeSessionManager(1000, Date.now, () => 'code-with-roots');
+        const allowedRoots = ['/ws/alpha', '/ws/beta'];
+        const code = manager.issueBridgeCode({
+            siteId: 'chatgpt',
+            targetUrl: 'https://chatgpt.com/',
+            primaryRoot: '/ws/beta',
+            allowedRoots
+        });
+        allowedRoots.push('/ws/mutated');
+
+        const peeked = manager.getBridgeLaunch(code);
+        assert.deepStrictEqual(peeked, {
+            siteId: 'chatgpt',
+            targetUrl: 'https://chatgpt.com/',
+            primaryRoot: '/ws/beta',
+            allowedRoots: ['/ws/alpha', '/ws/beta']
+        });
+        const consumed = manager.consumeBridgeCode(code);
+        assert.deepStrictEqual(consumed, peeked);
+        assert.notStrictEqual(consumed?.allowedRoots, peeked?.allowedRoots, 'returned arrays must not alias');
+        assert.strictEqual(manager.consumeBridgeCode(code), null);
+    });
+
+    test('activateSession stores the redeemed binding and updateSessionMount notifies persistence', () => {
+        const secrets = ['bound-token', 'updated-token'];
+        const manager = new BridgeSessionManager(1000, Date.now, () => secrets.shift() ?? 'fallback');
+        let persisted = 0;
+        manager.setOnSessionsChanged(() => { persisted += 1; });
+
+        const boundToken = manager.activateSession({
+            siteId: 'chatgpt',
+            primaryRoot: '/ws/beta',
+            allowedRoots: ['/ws/beta']
+        });
+        const record = manager.lookupSession(boundToken);
+        assert.strictEqual(record?.siteId, 'chatgpt');
+        assert.strictEqual(record?.primaryRoot, '/ws/beta');
+        assert.deepStrictEqual(record?.allowedRoots, ['/ws/beta']);
+        assert.strictEqual(persisted, 0, 'activation persistence is owned by the redemption hook');
+
+        const updated = manager.updateSessionMount(boundToken, {
+            primaryRoot: '/ws/alpha',
+            allowedRoots: ['/ws/alpha', '/ws/beta']
+        });
+        assert.strictEqual(updated?.primaryRoot, '/ws/alpha');
+        assert.deepStrictEqual(updated?.allowedRoots, ['/ws/alpha', '/ws/beta']);
+        assert.deepStrictEqual(manager.listSessions()[0].allowedRoots, ['/ws/alpha', '/ws/beta']);
+        assert.strictEqual(persisted, 1, 'updateSessionMount must trigger persistence');
+
+        assert.strictEqual(manager.updateSessionMount('missing-token', { primaryRoot: '/ws/alpha' }), null);
+        assert.strictEqual(persisted, 1, 'unknown tokens must not trigger persistence');
+    });
 });

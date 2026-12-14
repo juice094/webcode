@@ -120,6 +120,19 @@ suite('Capability snapshot tool', () => {
 
         assert.ok(text.includes('(none)'));
     });
+
+    test('lists mounted workspace roots by directory name and marks the default', async () => {
+        const context = createContext({ groups: [], skills: [] });
+        context.workspaceRoot = '/ws/agent-ops';
+        context.workspaceRoots = ['/ws/agent-ops', '/ws/subagents'];
+        const result = await getCapabilitySnapshotTool.execute({}, context);
+        const text = result.content.map(item => item.text ?? '').join('\n');
+
+        assert.ok(text.includes('# Mounted Workspace Roots'));
+        assert.ok(text.includes('- agent-ops (default root)'));
+        assert.ok(text.includes('- subagents'));
+        assert.ok(!text.includes('/ws/'), 'absolute root paths must not leak into the snapshot');
+    });
 });
 
 function createContext(options: {

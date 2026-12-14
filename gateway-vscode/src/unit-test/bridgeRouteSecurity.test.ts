@@ -1,10 +1,12 @@
 import * as assert from 'assert';
+import * as os from 'os';
+import * as path from 'path';
 import express from 'express';
 import type { Server as HttpServer } from 'http';
 import type { AddressInfo } from 'net';
 import { BRIDGE_MIN_EXTENSION_VERSION, BRIDGE_PROTOCOL_VERSION } from '@webcode/shared';
 
-import { isAllowedBridgeRedemptionOrigin, registerBridgeRoute } from '../gateway/bridgeRoute';
+import { createWorkspaceId, isAllowedBridgeRedemptionOrigin, registerBridgeRoute } from '../gateway/bridgeRoute';
 import { BridgeSessionManager } from '../gateway/bridgeSession';
 import type { ResolvedAiSiteConfig } from '../platforms';
 
@@ -258,18 +260,65 @@ suite('Bridge route security', () => {
             await closeServer(server.httpServer);
         }
     });
+
+    test('redeems a root-bound code into a session-scoped workspaceId and mount', async () => {
+        const sessions = new BridgeSessionManager();
+        const hostPrimary = path.join(os.tmpdir(), 'daemon-primary');
+        const targetRoot = path.join(os.tmpdir(), 'daemon-secondary');
+        const server = await startBridgeServer(sessions, () => undefined, 0, undefined, () => hostPrimary);
+
+        try {
+            const bridgeCode = sessions.issueBridgeCode({
+                siteId: TEST_SITE.id,
+                targetUrl: TEST_SITE.address,
+                primaryRoot: targetRoot,
+                allowedRoots: [targetRoot, hostPrimary]
+            });
+            const redemption = await redeemOnce(server.baseUrl, sessions, bridgeCode);
+            const session = sessions.lookupSession(redemption.token as string);
+
+            assert.strictEqual(redemption.workspaceId, createWorkspaceId(targetRoot));
+            assert.notStrictEqual(redemption.workspaceId, createWorkspaceId(hostPrimary));
+            assert.strictEqual(redemption.primaryWorkspaceId, createWorkspaceId(targetRoot));
+            assert.deepStrictEqual(redemption.allowedWorkspaceIds, [
+                createWorkspaceId(targetRoot),
+                createWorkspaceId(hostPrimary)
+            ]);
+            assert.strictEqual(redemption.workspaceName, path.basename(targetRoot));
+            assert.strictEqual(session?.primaryRoot, targetRoot);
+            assert.deepStrictEqual(session?.allowedRoots, [targetRoot, hostPrimary]);
+        } finally {
+            await closeServer(server.httpServer);
+        }
+    });
+
+    test('falls back to the host primary root when a launch code carries no binding', async () => {
+        const sessions = new BridgeSessionManager();
+        const hostPrimary = path.join(os.tmpdir(), 'daemon-primary');
+        const server = await startBridgeServer(sessions, () => undefined, 0, undefined, () => hostPrimary);
+
+        try {
+            const redemption = await redeemOnce(server.baseUrl, sessions);
+            assert.strictEqual(redemption.workspaceId, createWorkspaceId(hostPrimary));
+            assert.deepStrictEqual(redemption.allowedWorkspaceIds, [createWorkspaceId(hostPrimary)]);
+            assert.strictEqual(redemption.workspaceName, path.basename(hostPrimary));
+        } finally {
+            await closeServer(server.httpServer);
+        }
+    });
 });
 
 async function startBridgeServer(
     sessions: BridgeSessionManager,
     recordActivity: () => void,
     bridgeRequestMs: number = 0,
-    onSessionActivated?: () => void
+    onSessionActivated?: () => void,
+    getWorkspaceRoot: () => string | null = () => null
 ): Promise<{ baseUrl: string; httpServer: HttpServer }> {
     const app = express();
     app.use(express.json());
     registerBridgeRoute(app, {
-        activateSession: () => sessions.activateSession(),
+        activateSession: identity => sessions.activateSession(identity),
         consumeBridgeCode: code => sessions.consumeBridgeCode(code),
         getBridgeLaunch: code => sessions.getBridgeLaunch(code),
         getAiSites: () => [TEST_SITE],
@@ -277,7 +326,7 @@ async function startBridgeServer(
         getGatewayInstanceId: () => 'test-gateway-instance',
         getIdleTimeoutMs: () => 30 * 60 * 1000,
         getBridgeRequestMs: () => bridgeRequestMs,
-        getWorkspaceRoot: () => null,
+        getWorkspaceRoot,
         log: () => undefined,
         recordActivity,
         onSessionActivated
@@ -293,8 +342,12 @@ async function startBridgeServer(
     };
 }
 
-async function redeemOnce(baseUrl: string, sessions: BridgeSessionManager): Promise<Record<string, unknown>> {
-    const bridgeCode = sessions.issueBridgeCode({
+async function redeemOnce(
+    baseUrl: string,
+    sessions: BridgeSessionManager,
+    existingCode?: string
+): Promise<Record<string, unknown>> {
+    const bridgeCode = existingCode ?? sessions.issueBridgeCode({
         siteId: TEST_SITE.id,
         targetUrl: TEST_SITE.address
     });

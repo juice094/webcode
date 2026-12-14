@@ -13,7 +13,9 @@ import {
     WriteLock,
     WRITE_LOCK_TIMEOUT_TEXT
 } from '../gateway/writeLock';
+import { WriteLockManager } from '../gateway/writeLockManager';
 import type { ApprovalAuditEvent } from '../gateway/approvalAudit';
+import { normalizeWorkspaceRootKey } from '../tools/workspacePath';
 import type { LocalTool, ToolExecutionContext, ToolResult } from '../tools';
 
 suite('WriteLock', () => {
@@ -145,7 +147,7 @@ suite('WriteLock', () => {
 
 suite('Cross-browser write lock in the tool call route', () => {
     test('a write from a second browser waits FIFO, then runs after the first releases', async () => {
-        const lock = new WriteLock({ timeoutMs: 60_000 });
+        const lock = new WriteLockManager({ timeoutMs: 60_000 });
         const gate = new ToolConcurrencyGate(2);
         const started: string[] = [];
         const blocking = createBlockingTool('write_file', session => started.push(session));
@@ -163,7 +165,7 @@ suite('Cross-browser write lock in the tool call route', () => {
         await settle();
 
         assert.deepStrictEqual(started, ['session-a'], 'the second browser must wait for the write lock');
-        assert.strictEqual(lock.pending, 1);
+        assert.strictEqual(primarySnapshot(lock)?.pending, 1);
 
         blocking.releases.shift()?.();
         await first;
@@ -175,7 +177,7 @@ suite('Cross-browser write lock in the tool call route', () => {
     });
 
     test('a queued write from another browser times out with a retryable 423', async () => {
-        const lock = new WriteLock({ timeoutMs: 40 });
+        const lock = new WriteLockManager({ timeoutMs: 40 });
         const blocking = createBlockingTool('execute_command');
 
         const options = createOptions({
@@ -204,7 +206,7 @@ suite('Cross-browser write lock in the tool call route', () => {
     });
 
     test('read-class calls from other browsers proceed while a write holds the lock', async () => {
-        const lock = new WriteLock({ timeoutMs: 60_000 });
+        const lock = new WriteLockManager({ timeoutMs: 60_000 });
         const blocking = createBlockingTool('write_file');
 
         const options = createOptions({
@@ -220,7 +222,7 @@ suite('Cross-browser write lock in the tool call route', () => {
         const handler = createToolCallHandler(options);
         const writing = invokeHandler(handler, { name: 'write_file', arguments: {} }, 'session-a');
         await settle();
-        assert.strictEqual(lock.holder, 'session-a');
+        assert.strictEqual(primarySnapshot(lock)?.holderRef, sessionTokenRef('session-a'));
 
         const reading = await invokeHandler(handler, { name: 'read_file', arguments: {} }, 'session-b');
         assert.strictEqual(reading.statusCode, 200, 'reads must not wait behind a write lock');
@@ -264,7 +266,7 @@ function currentSession(): string {
 
 function createOptions(overrides: {
     concurrencyGate?: ToolConcurrencyGate;
-    lock: WriteLock;
+    lock: WriteLockManager;
     localTool: LocalTool;
 }): ToolCallHandlerOptions {
     const localTools = new Map<string, LocalTool>();
@@ -313,6 +315,10 @@ async function invokeHandler(
         () => undefined
     ));
     return { body: responseBody, statusCode };
+}
+
+function primarySnapshot(lock: WriteLockManager) {
+    return lock.snapshot().get(normalizeWorkspaceRootKey(process.cwd()));
 }
 
 function settle(): Promise<void> {
