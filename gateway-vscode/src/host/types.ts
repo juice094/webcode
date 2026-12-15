@@ -12,6 +12,7 @@ import type * as vscode from 'vscode';
 
 import type { StoredBridgeSession } from '../extension/sessionToken';
 import type { SessionRequestPrompt } from '../gateway/pairingRoutes';
+import type { CapabilityHost } from './capabilityHost';
 
 /**
  * 扩展版本来源。今天 GatewayManager 持有整个 vscode.ExtensionContext 只是
@@ -193,6 +194,8 @@ export interface GatewayHostServices {
     terminal: TerminalHost;
     /** 宿主应用根目录，用于定位宿主内置 ripgrep（今天 = vscode.env.appRoot）。 */
     appRoot: string | undefined;
+    /** 宿主能力面（全挂载根规则/技能/工具转发）；缺省走本地实现。 */
+    capabilities?: CapabilityHost;
 }
 
 /** 终端宿主缺失时的占位实现：无终端能力（available=false），创建终端即报错（不静默降级）。 */

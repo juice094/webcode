@@ -2,6 +2,7 @@ import type { SkillManager } from '../skillManager';
 import type { TerminalSessionManager } from '../terminalSessionManager';
 import type { CommandRiskAssessment } from '../servers/commandRisk';
 import type { ConfigStore, Logger } from '../host/types';
+import type { CapabilityHost } from '../host/capabilityHost';
 
 export type ToolContent = {
     type: string;
@@ -52,6 +53,8 @@ export type ToolExecutionContext = {
     terminalAvailable?: boolean;
     listTools: () => unknown;
     getToolDefinition: (name: string) => ToolDefinition | null;
+    /** 宿主能力面（全挂载根规则/技能）；缺省走本地实现。 */
+    capabilities?: CapabilityHost;
 };
 
 export type ToolDefinitionContext = {

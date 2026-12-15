@@ -54,6 +54,15 @@ async function main(): Promise<void> {
 
   assert(isGatewayInitCompleted(), "init payload assembly did not mark the gateway init as completed");
 
+  assert(
+    prompt.startsWith('<prior-turn-working-notes version="1">') && prompt.trimEnd().endsWith("</prior-turn-working-notes>"),
+    "init payload must be framed as prior-turn working notes"
+  );
+  assert(
+    prompt.includes('<section id="capability-snapshot" priority="high">') &&
+      prompt.includes('<section id="project-rules" priority="high">'),
+    "init payload sections must carry explicit id and priority attributes"
+  );
   assert(prompt.includes("CAPABILITY-SNAPSHOT-MARKER"), "init payload lost the capability snapshot");
   assert(prompt.includes("PROJECT-RULES-MARKER"), "init payload lost the project rules");
   assert(prompt.includes("PROJECT-CONTEXT-MARKER"), "init payload lost the project context");

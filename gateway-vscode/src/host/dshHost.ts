@@ -27,6 +27,7 @@ import http from 'http';
 import { basename } from 'path';
 
 import type { SessionRequestPrompt } from '../gateway/pairingRoutes';
+import { createDshCapabilityHost } from './capabilityHost';
 import type {
     ConfigStore,
     GatewayHostServices,
@@ -260,14 +261,20 @@ export interface DshHostOptions {
     sink: LogSink;
     /** 宿主应用根目录（定位内置 ripgrep 用）；headless 通常为 undefined。 */
     appRoot?: string;
+    /** 宿主能力桥参数（DSH loopback 端点、随机令牌与模式）；缺省走本地工具栈。 */
+    capabilityBridge?: { url?: string; token?: string; mode?: string };
 }
 
 export function createDshHostServices(options: DshHostOptions): GatewayHostServices {
+    const logger = createDshLogger(options.sink);
     return {
         workspace: createDshWorkspaceProvider(options.workspaceRoots),
         config: createDshConfigStore(options.configValues ?? {}),
         pairing: createDshPairingUI(options.pairingPolicy ?? 'reject', options.sink, options.pairingBridge),
         terminal: createDshTerminalHost(),
-        appRoot: options.appRoot
+        appRoot: options.appRoot,
+        capabilities: options.capabilityBridge
+            ? createDshCapabilityHost({ ...options.capabilityBridge, logger })
+            : undefined
     };
 }

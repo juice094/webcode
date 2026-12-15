@@ -2,6 +2,7 @@ import * as path from 'path';
 import type { SkillSummary } from '../skillManager';
 import type { LocalTool, ToolDefinition } from './types';
 import { textResult } from './result';
+import { isWorkspaceRequiredTool } from '../host/capabilityHost';
 
 type ToolGroup = {
     server: string;
@@ -26,13 +27,23 @@ export const getCapabilitySnapshotTool: LocalTool = {
         annotations: { readOnlyHint: true }
     },
     async execute(_args, context) {
-        const groups = context.listTools() as ToolGroup[];
-        const skills = await context.skillManager.listSkills(context.skillDirectories);
         const roots = context.workspaceRoots ?? (context.workspaceRoot ? [context.workspaceRoot] : []);
+        const groups = filterGroupsForRoots(context.listTools() as ToolGroup[], roots);
+        const skills = await context.skillManager.listSkills(context.skillDirectories);
         const workspaceSection = formatMountedWorkspaceRoots(roots, context.workspaceRoot);
         return textResult(`${workspaceSection}\n\n${formatCapabilitySnapshot(groups, skills)}`);
     }
 };
+
+/** 无挂载工作区根时摘除本地文件/命令工具，避免纯聊天会话收到必败的工具广告。 */
+function filterGroupsForRoots(groups: ToolGroup[], roots: readonly string[]): ToolGroup[] {
+    if (roots.length > 0) {
+        return groups;
+    }
+    return groups
+        .map(group => ({ ...group, tools: group.tools.filter(tool => !isWorkspaceRequiredTool(tool.name)) }))
+        .filter(group => group.tools.length > 0);
+}
 
 /**
  * Lists what this pairing session is actually mounted to: directory names only

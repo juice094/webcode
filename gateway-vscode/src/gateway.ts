@@ -10,6 +10,7 @@ import { SkillManager } from './skillManager';
 import { TerminalSessionManager } from './terminalSessionManager';
 import { GatewayWatchdog } from './gateway/watchdog';
 import { createDefaultGatewayHostServices, type ExtensionVersionSource, type GatewayHostServices, type Logger } from './host/types';
+import { wrapToolsWithCapabilityHost } from './host/capabilityHost';
 import { createLocalToolMap, type LocalTool, type ToolDefinition, type ToolExecutionContext } from './tools';
 import { issueBridgeCodeForLaunch } from './gateway/bridgeRoute';
 import { BridgeSessionManager, DEFAULT_BRIDGE_CODE_TTL_MS, type BridgeSessionRecord } from './gateway/bridgeSession';
@@ -126,6 +127,7 @@ export class GatewayManager {
         this.events = createGatewayEventWiring(hooks.eventStream, (message, error) => this.error(message, error));
         this.fixedGatewayInstanceId = hooks.gatewayInstanceId ?? null;
         this.host = hooks.host ?? createDefaultGatewayHostServices();
+        this.localTools = wrapToolsWithCapabilityHost(this.localTools, this.host.capabilities);
         this.bridgeSessionManager.setOnSessionsChanged(() => this.sessionMaintenance.persist());
         this.skillManager = new SkillManager(logger, extensionPath, () => this.host.workspace.getWorkspaceFolders());
         this.terminalSessionManager = new TerminalSessionManager(logger, this.host.terminal);
@@ -241,7 +243,8 @@ export class GatewayManager {
             commandRequireApproval: this.commandRequireApproval,
             terminalAvailable: this.host.terminal.available,
             listTools: () => listToolDefinitions(this.toolDefinitionSources()),
-            getToolDefinition: (name: string) => this.getToolDefinition(name)
+            getToolDefinition: (name: string) => this.getToolDefinition(name),
+            capabilities: this.host.capabilities
         };
     }
 

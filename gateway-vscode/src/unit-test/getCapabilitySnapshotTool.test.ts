@@ -95,6 +95,7 @@ suite('Capability snapshot tool', () => {
             ]
         });
 
+        context.workspaceRoot = '/ws/agent-ops';
         const result = await getCapabilitySnapshotTool.execute({}, context);
         const text = result.content.map(item => item.text ?? '').join('\n');
 
@@ -132,6 +133,25 @@ suite('Capability snapshot tool', () => {
         assert.ok(text.includes('- agent-ops (default root)'));
         assert.ok(text.includes('- subagents'));
         assert.ok(!text.includes('/ws/'), 'absolute root paths must not leak into the snapshot');
+    });
+
+    test('omits workspace-bound tools when no workspace root is mounted', async () => {
+        const context = createContext({
+            groups: [{
+                server: 'internal',
+                tools: [
+                    { name: 'read_file', description: 'Read a text file.' },
+                    { name: 'list_tools', description: 'List tools.' }
+                ]
+            }],
+            skills: []
+        });
+        const result = await getCapabilitySnapshotTool.execute({}, context);
+        const text = result.content.map(item => item.text ?? '').join('\n');
+
+        assert.ok(text.includes('(no workspace folder is mounted in this session)'));
+        assert.ok(!text.includes('read_file('), 'workspace-bound read_file must not be advertised without a root');
+        assert.ok(text.includes('list_tools('));
     });
 });
 

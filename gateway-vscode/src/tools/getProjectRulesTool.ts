@@ -2,6 +2,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { LocalTool } from './types';
 import { textResult } from './result';
+import { fetchHostContext, formatHostProjectRules } from '../host/capabilityHost';
 
 type ProjectRuleDocument = {
     fileName: string;
@@ -20,6 +21,10 @@ export const getProjectRulesTool: LocalTool = {
         annotations: { readOnlyHint: true }
     },
     async execute(_args, context) {
+        const hostPayload = await fetchHostContext(context);
+        if (hostPayload !== null) {
+            return textResult(formatHostProjectRules(hostPayload));
+        }
         const documents = await readProjectRuleDocuments(context.workspaceRoot);
         return textResult(formatProjectRulesForPrompt(documents));
     }

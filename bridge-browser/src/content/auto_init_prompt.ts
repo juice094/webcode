@@ -7,7 +7,7 @@ import { pasteTextAsAttachment } from "../modules/result_delivery";
 import * as UI from "../modules/ui";
 import {
   type AutoInitPromptMode,
-  buildOversizedInitPromptNotice,
+  buildAttachedInitPromptNotice,
   buildReplacementForContext,
   findAutoInitTrigger,
   getMaxInlineChars,
@@ -325,25 +325,29 @@ export class AutoInitPromptController {
     const replacement = buildReplacementForContext(context.mode, latestText, context.initPrompt);
     if (!replacement) {return null;}
 
-    const maxInlineChars = getMaxInlineChars(selectors);
-    if (!maxInlineChars || replacement.length <= maxInlineChars) {
-      return { text: replacement, attached: false };
-    }
-
+    // Prefer sending the full working notes as a Markdown attachment so the chat
+    // stays compact and the model reads the payload as its own prior-turn brief.
     const uploaded = await pasteTextAsAttachment(
       context.initPrompt,
       selectors,
-      AUTO_INIT_ATTACHMENT_FILENAME_PREFIX
+      AUTO_INIT_ATTACHMENT_FILENAME_PREFIX,
+      "md"
     );
 
     if (uploaded) {
-      Logger.log(`Attached oversized ${BRANDING.productName} initialization context`, "action");
+      Logger.log(`Attached ${BRANDING.productName} initialization working notes`, "action");
       const noticeReplacement = buildReplacementForContext(
         context.mode,
         latestText,
-        buildOversizedInitPromptNotice()
+        buildAttachedInitPromptNotice()
       );
       return noticeReplacement ? { text: noticeReplacement, attached: true } : null;
+    }
+
+    const maxInlineChars = getMaxInlineChars(selectors);
+    if (!maxInlineChars || replacement.length <= maxInlineChars) {
+      Logger.log("Initialization context attachment unavailable; inserting inline.", "warn");
+      return { text: replacement, attached: false };
     }
 
     Logger.log("Initialization context attachment failed. Falling back to the initialize command prompt.", "warn");

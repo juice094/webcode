@@ -35,9 +35,11 @@ export function prepareAttachmentGroups(
   return { failures, preparedGroups };
 }
 
-export function createTextAttachmentFile(text: string, filenamePrefix: string): File {
-  const filename = `${filenamePrefix}-${Date.now()}.txt`;
-  return new File([text], filename, { type: "text/plain" });
+export function createTextAttachmentFile(text: string, filenamePrefix: string, extension = "txt"): File {
+  const safeExtension = extension === "md" ? "md" : "txt";
+  const filename = `${filenamePrefix}-${Date.now()}.${safeExtension}`;
+  const mimeType = safeExtension === "md" ? "text/markdown" : "text/plain";
+  return new File([text], filename, { type: mimeType });
 }
 
 export function isPasteEventAcknowledged(notCanceled: boolean, defaultPrevented: boolean): boolean {

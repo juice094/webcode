@@ -187,6 +187,11 @@ async function main(): Promise<void> {
         configValues,
         pairingPolicy,
         pairingBridge,
+        capabilityBridge: {
+            url: env.WEBCODE_HOST_BRIDGE_URL,
+            token: env.WEBCODE_HOST_BRIDGE_TOKEN,
+            mode: env.WEBCODE_CAPABILITY_MODE
+        },
         sink
     });
     const pairing = createDshPairingUI(pairingPolicy, sink, pairingBridge);
