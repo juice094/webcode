@@ -15,6 +15,8 @@ export type WorkspaceSummary = {
 export type ResolvedPairingWorkspace = {
     primaryRoot: string;
     allowedRoots: readonly string[];
+    /** DSH agent preset chosen as this session's role, when the host offers roles. */
+    agentPreset?: string;
 };
 
 export type PairingWorkspaceResolution =
@@ -64,6 +66,7 @@ export function resolvePairingWorkspace(
 export function toSessionRootBinding(binding: ResolvedPairingWorkspace): SessionRootBinding {
     return {
         primaryRoot: binding.primaryRoot,
-        allowedRoots: [...binding.allowedRoots]
+        allowedRoots: [...binding.allowedRoots],
+        ...(binding.agentPreset ? { agentPreset: binding.agentPreset } : {})
     };
 }

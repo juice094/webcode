@@ -3,139 +3,78 @@
 
 # webcode
 
-**A contract-driven local tool gateway for web AI.**
+**A DSH-native bridge between web AI and local workspaces.**
 
-Connect web AI to your local workspace through a VS Code extension, governed by strict execution contracts and security
-policies.
+The browser extension connects web AI to a local gateway hosted by DeepSeek Harness (DSH), exposing the rules, skills, and tools of the selected workspace and role.
 
-[中文](./README_zh.md) · [Documentation](doc/README.md) · [Contribute](CONTRIBUTING.md) · [Support](SUPPORT.md)
+[中文](./README_zh.md) · [Documentation](doc/README.md) · [DSH-first architecture](doc/architecture/DSH_FIRST_zh.md) (Chinese)
 
-<a href="https://github.com/juice094/webcode/actions/workflows/release.yml"><img alt="release workflow" src="https://img.shields.io/github/actions/workflow/status/juice094/webcode/release.yml?label=release&color=22c55e"></a>
-<img alt="browser bridge version" src="https://img.shields.io/github/package-json/v/juice094/webcode?filename=bridge-browser%2Fpackage.json&label=bridge&color=f97316">
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-16a34a"></a>
-<img alt="VS Code engine" src="https://img.shields.io/badge/VS%20Code-%5E1.106.1-007ACC">
 </div>
 
 ---
 
-## What webcode does
+## What webcode is now
 
-Unlike simple tool bridges, `webcode` enforces strict execution rules to keep web AI predictable and secure during
-complex local tasks.
+This repository is no longer the upstream "VS Code extension + standalone browser profile" setup. The primary path is **the DSH local gateway plugin plus the browser extension**, with the old VS Code host adapter kept as a compatibility layer.
 
-- **Contract-driven execution**: Strict control-flow rules (results returned next turn, no fabricated results, batching
-  only independent calls) that make multi-turn agent orchestration reliable.
-- **Security first**: Tiered operation authorization (Ask When Needed) and sensitive-file protection to keep your local
-  data safe.
-- **Extensible capabilities**: Expose local files, search, terminal commands, MCP services, and workspace Skills to the
-  AI through a governed bridge.
+- **Workspaces and roles**: the popup lists DSH workspaces and `agentPresets`. Each browser tab chooses its own workspace and role.
+- **One daemon, many sessions**: multiple tabs and separate browser processes can connect to the same local gateway (ports start at 34567). Each tab holds an independent session token.
+- **Close to release**: closing a tab calls the authenticated `POST /v1/session/close` endpoint, immediately revoking that tab's token, releasing its write lock, and persisting the session table. The shared port stays available for other tabs and future connections.
+- **Rules and tools from DSH**: initialization loads the selected workspace's rules and skills plus role metadata. Read, write, search, terminal, and related tools are bridged into the live agent scope through the DSH host capability bridge.
+- **DSH-style popup**: semantic color, radius, and input tokens from DSH; a compact connection form with setup help folded behind a disclosure.
 
-## Quick Start
+## Quick start (DSH primary path)
 
-1. Install `webcode gateway` from the VS Code Marketplace.
-2. Open a project folder in VS Code. Click `webcode: OFF` in the status bar and choose **Start webcode**.
-3. Select an AI site from the launch menu. By default, webcode
-   opens [Edge Isolated Keepalive](doc/getting-started/BROWSER_MODE_GUIDE.md); sign in to the AI site in that isolated
-   profile on first use.
-4. In a new chat, enter your task and add `/webcode` or `@webcode` at the end. Review the initialization context and
-   send it yourself.
+1. Enable the webcode component of `dsh-local-gateway` in DSH (source: sibling repository `dsh-ext/packages/dsh-local-gateway`). Starting `dsh web` brings up the local gateway.
+2. Open a supported AI site (for example DeepSeek), start a new chat, and click the webcode bridge toolbar icon.
+3. In the popup choose a **workspace** and **role**, click **Connect this tab**, then approve the pairing card in DSH.
+4. Once connected, the web chat can use the selected local workspace and tools.
 
-The connection is ready when the bridge shows `ON`. If the initialization context exceeds the site's input limit,
-webcode attaches the full context as a TXT file.
+> If the browser extension is not loaded yet, follow the DSH plugin setup. After changing extension files, reload the extension in every browser profile that is already running.
 
-## Run from source
+## Project layout
 
-Requires Node.js 22 and pnpm 10.25.0. From the repository root:
+- `bridge-browser/`: browser extension — page bridge, tool result delivery, popup, tab sessions.
+- `gateway-vscode/`: gateway engine (pairing, session registry, MCP, local tools, host capability adapters) and the legacy VS Code host adapter.
+- `shared/`: cross-package protocol constants, types, and shared configuration.
+- `evals/`: end-to-end scenarios, agent evaluations, and QA.
+- `doc/`: current DSH architecture notes and historical VS Code host documentation.
+
+The DSH host plugin itself lives outside this repository at `C:\Users\22414\dev\dsh-ext\packages\dsh-local-gateway` and is linked locally during integration.
+
+## Development and checks
+
+Requires Node.js 22 and pnpm 10.25.0. Run from the repository root or the relevant package:
 
 ```bash
-pnpm install
-pnpm --filter @webcode/shared run build
-pnpm build
+# browser extension
+cd bridge-browser
+pnpm exec tsc --noEmit
+pnpm test
+pnpm run build
+
+# gateway + legacy VS Code host
+cd ../gateway-vscode
+pnpm test
+
+# DSH host plugin (sibling repository)
+cd ../../dsh-ext/packages/dsh-local-gateway
+npm test
 ```
 
-To package the VSIX and the browser extension, see the [build guide](doc/getting-started/BUILD_GUIDE.md).
-
-## Tech Stack
-
-- **VS Code extension**: TypeScript, webpack. (`engines.vscode` is `^1.106.1`; bundles to a single `dist/extension.js`)
-- **Browser extension**: TypeScript, Vite 5, `@crxjs/vite-plugin` 2.4.0. (Includes a `MAIN` world content script;
-  requires Chromium 111 or newer)
-- **Shared package**: TypeScript (`tsc`). (`@webcode/shared`: protocol constants and cross-package types)
-- **Runtime dependencies**: Express, cors, zod, MCP SDK. (Local Gateway and third-party MCP integration)
-- **Tooling**: pnpm 10.25.0 workspace, Node.js 22. (Three-package monorepo)
-
-## Example
-
-### Lightweight Demo
-
-The “pelican test” uses webcode with DeepSeek to generate an SVG of a pelican riding a bicycle.
-
-- [Watch the demo (1.5×)](https://github.com/user-attachments/assets/448873b4-922a-4cac-b421-70a189394576)
-- [View the generated SVG](doc/assets/pelican-bicycle-deepseek.svg)
-
-### Production Scenario
-
-In complex engineering tasks, webcode acts as a reliable local agent runtime. It can scan architectural documents,
-perform cross-file refactoring with tiered approval, and write operation logs or pending-decision registers back to the
-local repository.
-
-## Capabilities and Configuration
-
-- **Built-in tools**: File access, attachments, code search, commands, and terminal sessions. See
-  the [tools reference](doc/reference/BUILTIN_TOOLS.md).
-- **MCP**: Configure third-party services with `webcodeGateway.servers`. See the [MCP guide](doc/guides/MCP_GUIDE.md).
-- **Skills**: Expose workspace Skills and use built-in developer Skills. See
-  the [Skills guide](doc/guides/SKILLS_GUIDE.md).
-- **AI sites**: Built-in support for ChatGPT, Gemini, Google AI Studio, DeepSeek, GLM, Claude, and Qwen. Add or override
-  sites using VS Code settings. See the [site support guide](doc/guides/PLATFORM_GUIDE.md).
-- **Project rules**: Initialization reads root `USER_RULES.md` and `AGENTS.md` or `CLAUDE.md`. If both agent files
-  exist, `AGENTS.md` takes precedence.
+The extension build is emitted to `bridge-browser/dist/`. DSH hosts use `%LOCALAPPDATA%/webcode/browser-extensions/bridge`, populated by the install script. Keep the DSH plugin, gateway, and extension in sync; the protocol version is defined in the shared package.
 
 ## Documentation
 
-- [Documentation index](doc/README.md): full index grouped into getting started, guides, reference, architecture, and
-  plans.
-- [Build guide](doc/getting-started/BUILD_GUIDE.md): source build, packaging, and local installation.
-- [FAQ](doc/getting-started/FAQ_GUIDE.md): first launch, trigger words, and tool-result delivery.
-- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Support](SUPPORT.md)
-
-## Development and Tests
-
-Requires Node.js 22 and pnpm 10.25.0. Run from the repository root:
-
-```bash
-pnpm install
-pnpm --filter @webcode/shared run build
-pnpm build
-pnpm test
-pnpm test:extension
-pnpm lint
-```
-
-Browser end-to-end tests and interactive QA are documented in the [Evals README](evals/README.md).
-
-## Project Structure
-
-- `gateway-vscode/`: VS Code extension, Gateway, MCP, and local tools.
-- `bridge-browser/`: Browser extension and page bridge.
-- `shared/`: Types and logic shared across packages.
-- `evals/`: End-to-end scenarios, agent evaluations, and QA.
-- `doc/`: User, build, and development documentation.
-
-## Contributing
-
-Issues and pull requests are welcome. Read the [contributing guide](CONTRIBUTING.md) before opening a PR. For security
-reports, see [SECURITY.md](SECURITY.md). The [code of conduct](CODE_OF_CONDUCT.md) is a draft pending maintainer review.
+- [DSH-first architecture](doc/architecture/DSH_FIRST_zh.md) (Chinese): current components, connection flow, session lifecycle, host tool bridge, and deployment notes.
+- [Documentation index](doc/README.md): separates current DSH docs from historical VS Code-host docs.
+- [Browser extension README](bridge-browser/README.md) · [Gateway engine README](gateway-vscode/README.md)
 
 ## Provenance
 
-This project is an independent fork of [three-water666/webcode](https://github.com/three-water666/webcode). The original
-repository has been inactive and contained several functional limitations. This fork introduces significant
-improvements, new features, and bug fixes without official affiliation or endorsement from the original author. We are
-grateful for the original foundation and strictly adhere to the original open-source license. Ongoing development,
-releases, and issue reports all happen in this repository.
+This project is an independent fork of [three-water666/webcode](https://github.com/three-water666/webcode). The original repository was inactive and had functional limitations. This repository has since been substantially reworked around a DSH local gateway; its host integration, interaction model, and delivered content now differ significantly from upstream. There is no affiliation with or endorsement by the original author. We are grateful for the original foundation and strictly follow the original open-source license.
 
 ## License
 
-This repository is licensed under the [MIT License](LICENSE). Original copyright belongs to three-water666. Thanks to
-the [LINUX DO](https://linux.do/) community for supporting technical discussion and open-source sharing.
+Licensed under the [MIT License](LICENSE). Original copyright belongs to three-water666. Thanks to the [LINUX DO](https://linux.do/) community for technical discussion and open-source sharing.

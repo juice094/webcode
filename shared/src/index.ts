@@ -224,4 +224,6 @@ export interface Session {
   allowedWorkspaceIds?: string[];
   /** Display name of the session's primary workspace root. */
   workspaceName?: string;
+  /** DSH agent preset selected as the session role. */
+  agentPreset?: string;
 }

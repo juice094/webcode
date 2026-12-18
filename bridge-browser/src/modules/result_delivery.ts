@@ -431,7 +431,10 @@ function setTextControlValue(inputEl: HTMLInputElement | HTMLTextAreaElement, te
  * - 绝大多数先进的 AI 网页平台会立刻读取这个事件并自动把它当作一个图片或者文本文件上传。
  */
 export async function pasteTextAsAttachment(
-  text: string, domSelectors: SiteSelectors, filenamePrefix = BRANDING.resultFilePrefix, extension = "txt"
+  text: string,
+  domSelectors: SiteSelectors,
+  filenamePrefix: string = BRANDING.resultFilePrefix,
+  extension = "txt"
 ): Promise<boolean> {
   const file = createTextAttachmentFile(text, filenamePrefix, extension);
   if (!pasteFilesAsAttachments([file], domSelectors).dispatched) {return false;}

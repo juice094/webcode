@@ -13,6 +13,12 @@ export type ToolContent = {
 export type ToolResult = {
     content: ToolContent[];
     isError?: boolean;
+    /**
+     * Unified success flag declared by the tool itself. `textResult`/`jsonResult`
+     * derive it from `isError`, while tools with richer outcome rules (for
+     * example a command interrupted by a signal) override it explicitly.
+     */
+    success?: boolean;
     structuredContent?: unknown;
 };
 
@@ -26,6 +32,8 @@ export type ToolExecutionContext = {
     workspaceRoot: string | null;
     /** All workspace folders of the gateway host; path resolution accepts any of them. */
     workspaceRoots?: readonly string[];
+    /** DSH agent preset selected as this session's role (new-session equivalent option). */
+    agentPreset?: string;
     /** Line-oriented log sink (host Logger); messages arrive fully formatted. */
     logger: Logger;
     /** webcodeGateway-section configuration, injected by the gateway host. */

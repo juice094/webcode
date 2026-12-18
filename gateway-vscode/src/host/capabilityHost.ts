@@ -41,6 +41,8 @@ export interface HostSkillSummary {
 
 export interface HostContextPayload {
     rulesMarkdown?: string;
+    /** Present when the host offers session roles; describes the selected DSH agent preset. */
+    roleMarkdown?: string;
     skills?: HostSkillSummary[];
 }
 
@@ -49,12 +51,14 @@ export interface CapabilityHost {
     fetchContext?(input: {
         roots: readonly string[];
         primaryRoot: string | null;
+        agentPreset?: string;
     }): Promise<HostContextPayload | null>;
     executeTool?(input: {
         name: string;
         args: Record<string, unknown>;
         roots: readonly string[];
         primaryRoot: string | null;
+        agentPreset?: string;
         signal?: AbortSignal;
     }): Promise<ToolResult | null>;
 }
@@ -147,6 +151,7 @@ export function createDshCapabilityHost(options: {
                     arguments: input.args,
                     roots: input.roots,
                     primaryRoot: input.primaryRoot,
+                    ...(input.agentPreset ? { agentPreset: input.agentPreset } : {}),
                 });
             } catch (error) {
                 options.logger.warn(`Capability tool bridge failed for ${input.name}, falling back to local tool: ${String(error)}`);
@@ -181,6 +186,7 @@ export function wrapToolsWithCapabilityHost(
                     args,
                     roots: context.workspaceRoots ?? (context.workspaceRoot ? [context.workspaceRoot] : []),
                     primaryRoot: context.workspaceRoot,
+                    ...(context.agentPreset ? { agentPreset: context.agentPreset } : {}),
                     signal,
                 });
                 return remote ?? tool.execute(args, context, signal);
@@ -196,7 +202,11 @@ export async function fetchHostContext(context: ToolExecutionContext): Promise<H
         return null;
     }
     const roots = context.workspaceRoots ?? (context.workspaceRoot ? [context.workspaceRoot] : []);
-    return context.capabilities.fetchContext({ roots, primaryRoot: context.workspaceRoot });
+    return context.capabilities.fetchContext({
+        roots,
+        primaryRoot: context.workspaceRoot,
+        ...(context.agentPreset ? { agentPreset: context.agentPreset } : {})
+    });
 }
 
 /** 无工作区根时，从快照中剔除必败的本地工作区工具。 */
@@ -207,6 +217,9 @@ export function isWorkspaceRequiredTool(name: string): boolean {
 /** 把宿主返回的项目规则与技能目录合并为初始化段落。 */
 export function formatHostProjectRules(payload: HostContextPayload): string {
     const parts: string[] = [];
+    if (typeof payload.roleMarkdown === 'string' && payload.roleMarkdown.trim() !== '') {
+        parts.push(payload.roleMarkdown.trim());
+    }
     if (typeof payload.rulesMarkdown === 'string' && payload.rulesMarkdown.trim() !== '') {
         parts.push(payload.rulesMarkdown.trim());
     }

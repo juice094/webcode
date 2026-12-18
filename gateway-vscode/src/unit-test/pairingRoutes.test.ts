@@ -52,6 +52,7 @@ suite('Gateway pairing routes', () => {
             assert.strictEqual(body.port, server.port);
             assert.strictEqual(body.sessionActive, false);
             assert.deepStrictEqual(Object.keys(body).sort(), [
+                'agentPresets',
                 'bridgeProtocolVersion',
                 'port',
                 'product',
@@ -92,7 +93,8 @@ suite('Gateway pairing routes', () => {
                 'port',
                 'sessionActive',
                 'sessionCount',
-                'workspaces'
+                'workspaces',
+                'agentPresets'
             ]);
             assert.deepStrictEqual(body.workspaces, [
                 { workspaceId: createWorkspaceId(WORKSPACE_ROOT), workspaceName: path.basename(WORKSPACE_ROOT) },

@@ -88,4 +88,30 @@ suite('gateway init route helpers', () => {
             await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
         }
     });
+
+    test('session close revokes only the authenticated tab token', async () => {
+        const app = express();
+        const closed: string[] = [];
+        registerConfigRoutes(app, { port: 0, idleTimeoutMs: 60_000, mcpServers: {}, allowedOrigins: [] }, () => undefined, undefined, {
+            getWorkspaceRoots: () => [],
+            getPrimaryWorkspaceRoot: () => null,
+            getSession: () => ({ token: 'tab-token', siteId: 'deepseek', connectedAt: 1, lastSeenAt: 2 }),
+            closeSession: token => {
+                closed.push(token);
+                return true;
+            }
+        });
+        const server = await new Promise<HttpServer>(resolve => {
+            const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+        });
+        const port = (server.address() as AddressInfo).port;
+        try {
+            const response = await fetch(`http://127.0.0.1:${port}/v1/session/close`, { method: 'POST' });
+            assert.strictEqual(response.status, 200);
+            assert.deepStrictEqual(await response.json(), { success: true });
+            assert.deepStrictEqual(closed, ['tab-token']);
+        } finally {
+            await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
+        }
+    });
 });

@@ -229,6 +229,7 @@ export class GatewayManager {
     private createToolExecutionContext(session?: BridgeSessionRecord | null): ToolExecutionContext {
         return {
             ...resolveSessionWorkspaceView(this.host.workspace, this.commandAllowedRoots, session),
+            ...(session?.agentPreset ? { agentPreset: session.agentPreset } : {}),
             logger: this.logger,
             configStore: this.host.config,
             editorAppRoot: this.host.appRoot,
@@ -291,6 +292,7 @@ export class GatewayManager {
             getPort: () => this.currentPort,
             issueBridgeCode: (siteId, targetUrl, binding) => this.issueBridgeCode(siteId, targetUrl, binding),
             confirmSessionRequest: this.onSessionRequestConfirmation,
+            closeSession: token => this.sessionMaintenance.closeSession(token),
             onSessionActivated: session => {
                 this.onBridgeSessionActivated?.();
                 this.sessionMaintenance.persist();

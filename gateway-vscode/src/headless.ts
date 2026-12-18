@@ -45,6 +45,7 @@ import { dirname, isAbsolute, join } from 'path';
 
 import { GatewayManager } from './gateway';
 import { createWorkspaceId } from './gateway/bridgeRoute';
+import { parseSessionOptionCatalog } from './gateway/sessionOptions';
 import { createGatewayEventStream } from './gateway/eventStream';
 import type { GatewayConfig } from './gateway/types';
 import { createDshHostServices, createDshPairingUI, PAIRING_BRIDGE_DEFAULTS, type LogSink, type PairingBridgeOptions, type PairingPolicy } from './host/dshHost';
@@ -105,6 +106,7 @@ const pairingBridge: PairingBridgeOptions | undefined = env.WEBCODE_PAIRING_BRID
 const port = numberFrom(env.WEBCODE_PORT, 34567);
 const idleTimeoutMinutes = numberFrom(env.WEBCODE_IDLE_TIMEOUT_MINUTES, 30);
 const commandShellPath = env.WEBCODE_COMMAND_SHELL;
+const sessionOptions = parseSessionOptionCatalog(env.WEBCODE_SESSION_OPTIONS);
 
 // S4 事件流：桥端点/令牌/ spool 目录都由 dsh 插件注入；全空 = 完全静默（可回滚）。
 const eventSinkUrl = env.WEBCODE_EVENT_SINK?.trim() ?? '';
@@ -192,6 +194,7 @@ async function main(): Promise<void> {
             token: env.WEBCODE_HOST_BRIDGE_TOKEN,
             mode: env.WEBCODE_CAPABILITY_MODE
         },
+        sessionOptions,
         sink
     });
     const pairing = createDshPairingUI(pairingPolicy, sink, pairingBridge);

@@ -2,57 +2,31 @@
 
 Language: English | [中文](README_zh.md)
 
-## Getting Started
+> The primary path is now **DSH local gateway + browser extension**. Start with the [DSH-first architecture](architecture/DSH_FIRST_zh.md) (Chinese). The documents marked "legacy VS Code host" below are kept for history and compatibility reference; some installation/configuration details no longer describe the DSH primary path.
 
-See the [getting started index](getting-started/index.md) for a reading order.
+## Current DSH primary path
 
-- [Browser mode guide](getting-started/BROWSER_MODE_GUIDE.md): browser selection, keepalive modes, and isolated profiles.
-- [Manual bridge installation](getting-started/MANUAL_BRIDGE_GUIDE.md): source and sync conventions for loading the unpacked bridge via `chrome://extensions`.
-- [FAQ](getting-started/FAQ_GUIDE.md): first launch, trigger words, and tool-result delivery.
-- [Build guide](getting-started/BUILD_GUIDE.md): prerequisites, source build, packaging, and local installation.
+- [DSH-first architecture](architecture/DSH_FIRST_zh.md) (Chinese): components, connection flow, workspaces/roles, multi-tab and multi-browser sessions, close-on-tab-close, host capability bridge, popup UI, build/check commands.
+- [Project README](../README.md): quick start, layout, development commands.
+- [Browser extension README](../bridge-browser/README.md): popup, session lifecycle, updates, troubleshooting.
+- [Gateway engine README](../gateway-vscode/README.md) (Chinese): shared gateway engine and legacy VS Code adapter.
 
-## Guides
+## Legacy VS Code host material (history / compatibility reference)
 
-See the [guides index](guides/index.md).
+These documents come from before the fork or from the VS Code host era. Tool approval, initialization, result delivery, and site-extension mechanics are still useful references; for installation steps involving the VS Code Marketplace, `webcodeGateway.*` settings, or standalone browser keepalive, use the root README and DSH-first architecture instead.
 
-- [MCP configuration guide](guides/MCP_GUIDE.md): configure third-party MCP servers.
-- [Skills guide](guides/SKILLS_GUIDE.md): discovery and use of workspace Skills.
-- [Site support guide](guides/PLATFORM_GUIDE.md): add a built-in AI site or configure a custom site.
+- [Getting started index](getting-started/index.md): browser modes, manual bridge installation, FAQ, build guide.
+- [Guides index](guides/index.md): MCP, Skills, site support.
+- [Reference index](reference/index.md): built-in tools, `read_file` / search / terminal design notes, dependency audit exemptions, terminology.
+- [Architecture index](architecture/index.md): platform prompt guide and current DSH architecture notes.
+- [Plans and reports index](plans/index.md): development plans, dependency governance, and phase reports (historical; conclusions are not current acceptance criteria).
 
-## Reference
+## Archive and workflow
 
-See the [reference index](reference/index.md).
+- [Archived documents](_archive/README.md): superseded material with context and replacements (Chinese).
+- [UI/UX development Agent Skill](../.codex/skills/ui-ux-development/SKILL.md): workflow for future UI changes (Chinese).
 
-- [Built-in tools reference](reference/BUILTIN_TOOLS.md): Gateway, bootstrap, and browser-side tools.
-- [read_file design](reference/READ_FILE_GUIDE.md) (Chinese only)
-- [Search tools design](reference/SEARCH_TOOLS_GUIDE.md) (Chinese only)
-- [Terminal tools design](reference/RUN_IN_TERMINAL_GUIDE.md) (Chinese only)
-- [Dependency audit exemptions](reference/DEPENDENCY_AUDIT_EXEMPTIONS.md) (Chinese only): accepted advisories with rationale and review dates.
-- [Terminology](reference/terminology.md) (Chinese only): canonical wording, register split, and scope decisions.
+## Related entries
 
-## Architecture
-
-See the [architecture index](architecture/index.md).
-
-- [Platform prompt guide](architecture/PLATFORM_PROMPT_GUIDE.md): implementation notes for platform-specific prompts (Chinese only).
-
-## Plans and Reports
-
-See the [plans index](plans/index.md) and the [dependency remediation chain](plans/dependency/index.md) (Chinese only).
-
-- [UI and interaction development plan](plans/UI_UX_DEVELOPMENT_PLAN.md) (Chinese): scope, phases, baseline, acceptance, rollback, and Rust re-evaluation triggers.
-- [UI modernization plan](plans/UI_MODERNIZATION_PLAN.md) (Chinese): token and primitive layers, performance budget, and per-surface rollout, including the R1-R13 record.
-- [Engineering review remediation plan](plans/ENGINEERING_REVIEW_REMEDIATION_PLAN.md) (Chinese): batched rollout for tool-call timeouts, concurrency backpressure, and hot-path optimization for search and file reads.
-- [Dependency hardening plan](plans/dependency/DEPENDENCY_HARDENING_PLAN.md) (Chinese): audit findings, shipped-versus-buildtime split, red-team review, and phased remediation.
-- [Dependency remediation plan (2026-10)](plans/dependency/DEPENDENCY_REMEDIATION_PLAN_2026_10.md) (Chinese): CI and dependency status checks, Dependabot grouping gaps, constrained overrides, and the audit-blind-spot fix plan.
-- [Dependency remediation report (2026-10-24)](plans/dependency/DEPENDENCY_REMEDIATION_REPORT_2026_10_24.md) (Chinese): three rounds of Dependabot fixes, constrained overrides, audit-blind-spot coverage, and remaining items.
-
-## Archive and Agent Workflow
-
-See [archived documents](archive/README.md) (Chinese): superseded documents and what replaced them.
-
-- [UI/UX development Agent Skill](../.codex/skills/ui-ux-development/SKILL.md) (Chinese): workflow for future UI implementation tasks.
-
-## Related Entries
-
-See the [root README](../README.md) for project setup and development commands, and the [Evals README](../evals/README.md) for evaluation workflows.
+- [Evals README](../evals/README.md): evaluations and interactive QA.
+- [Chinese docs index](README_zh.md).

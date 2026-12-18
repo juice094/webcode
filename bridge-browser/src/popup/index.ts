@@ -157,8 +157,6 @@ function initializeLabels(context: PopupContext): void {
   elements.defaultAutoApproveToolsLabel.textContent = t("approval_mode_label");
   elements.checkingTitle.textContent = t("checking_connection");
   elements.disconnectedTitle.textContent = t("disconnected");
-  // A plain anchor keeps the deep link a user-gesture navigation; creating a tab
-  // for a custom scheme from the extension page is blocked by Chrome.
   elements.openInVsCodeLink.textContent = t("open_in_vscode");
   elements.openInVsCodeLink.title = t("open_in_vscode_title");
   elements.openInVsCodeLink.href = BRANDING.vscodeConnectUri;
@@ -231,6 +229,7 @@ function showConnectedStatus(
     defaultAutoApproveTools?: boolean;
     defaultApprovalMode?: string;
     workspaceId?: string; workspaceName?: string;
+    agentPreset?: string;
   },
   elements: PopupElements
 ): void {
@@ -238,11 +237,13 @@ function showConnectedStatus(
   elements.connectedView.classList.remove("hidden");
   elements.disconnectedView.classList.add("hidden");
   elements.statusDot.classList.add("online");
-  elements.statusDot.classList.remove("suspended", "expired");
+  elements.statusDot.classList.remove("suspended", "expired", "disconnected");
   const workspaceLabel = (response.workspaceName ?? response.workspaceId ?? "").trim();
-  elements.portDisplay.innerText = workspaceLabel === ""
+  const roleLabel = (response.agentPreset ?? "").trim();
+  const labels = [workspaceLabel, roleLabel].filter(label => label !== "");
+  elements.portDisplay.innerText = labels.length === 0
     ? String(response.port ?? "")
-    : `${response.port ?? ""} · ${workspaceLabel}`;
+    : [String(response.port ?? ""), ...labels].join(" · ");
   elements.autoSendInput.checked = response.autoSend !== false;
   elements.approvalModeSelect.value = response.approvalMode
     ?? (response.autoApproveTools === true ? "never-ask" : "ask-when-needed");
@@ -257,7 +258,7 @@ function showSuspendedStatus(context: PopupContext): void {
   elements.loadingView.classList.add("hidden");
   elements.connectedView.classList.add("hidden");
   elements.disconnectedView.classList.remove("hidden");
-  elements.statusDot.classList.remove("online", "expired");
+  elements.statusDot.classList.remove("online", "expired", "disconnected");
   elements.statusDot.classList.add("suspended");
   elements.disconnectedStatusCard.classList.remove("disconnected", "expired");
   elements.disconnectedStatusCard.classList.add("suspended");
@@ -276,7 +277,7 @@ function showExpiredStatus(context: PopupContext): void {
   elements.loadingView.classList.add("hidden");
   elements.connectedView.classList.add("hidden");
   elements.disconnectedView.classList.remove("hidden");
-  elements.statusDot.classList.remove("online", "suspended");
+  elements.statusDot.classList.remove("online", "suspended", "disconnected");
   elements.statusDot.classList.add("expired");
   elements.disconnectedStatusCard.classList.remove("disconnected", "suspended");
   elements.disconnectedStatusCard.classList.add("expired");
@@ -295,6 +296,7 @@ function showDisconnectedStatus(context: PopupContext): void {
   elements.loadingView.classList.add("hidden");
   elements.connectedView.classList.add("hidden");
   elements.statusDot.classList.remove("online", "suspended", "expired");
+  elements.statusDot.classList.add("disconnected");
   elements.disconnectedStatusCard.classList.remove("suspended", "expired");
   elements.disconnectedStatusCard.classList.add("disconnected");
   elements.disconnectedTitle.classList.remove("suspended", "expired");
@@ -374,10 +376,8 @@ function startManualInitStatus(context: PopupContext, state: ManualInitStatusSta
 }
 
 function isAttachedResponse(response: unknown): boolean {
-  return typeof response === "object" &&
-    response !== null &&
-    "attached" in response &&
-    (response as { attached?: unknown }).attached === true;
+  return typeof response === "object" && response !== null && "attached" in response
+    && (response as { attached?: unknown }).attached === true;
 }
 
 function showManualInitStatus(

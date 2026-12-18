@@ -109,6 +109,7 @@ async function handleRequestConnect(
     requestOrigin,
     siteId: request.siteId,
     workspaceId: request.workspaceId,
+    agentPreset: request.agentPreset,
   });
   if (!result.success) {
     return { success: false, error: result.error, code: result.code };
@@ -298,6 +299,7 @@ async function getStatusResponse(targetTabId: number) {
     defaultApprovalMode: normalizeApprovalMode(presetSettings.defaultApprovalMode) ?? DEFAULT_APPROVAL_MODE,
     workspaceId: session.workspaceId ?? 'global',
     workspaceName: session.workspaceName,
+    agentPreset: session.agentPreset,
     siteId: session.siteId,
   };
 }

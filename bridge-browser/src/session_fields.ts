@@ -17,3 +17,8 @@ export function normalizeWorkspaceIds(value: unknown): string[] | undefined {
 export function normalizeWorkspaceName(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
+
+export function normalizeAgentPreset(value: unknown): string | undefined {
+  if (typeof value !== "string") {return undefined;}
+  return value.trim() === "" ? undefined : value;
+}

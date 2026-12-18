@@ -31,7 +31,8 @@ function copyRootBinding(binding?: SessionRootBinding): SessionRootBinding {
     }
     return {
         ...(binding.allowedRoots ? { allowedRoots: [...binding.allowedRoots] } : {}),
-        ...(binding.primaryRoot !== undefined ? { primaryRoot: binding.primaryRoot } : {})
+        ...(binding.primaryRoot !== undefined ? { primaryRoot: binding.primaryRoot } : {}),
+        ...(binding.agentPreset ? { agentPreset: binding.agentPreset } : {})
     };
 }
 

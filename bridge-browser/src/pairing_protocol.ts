@@ -21,9 +21,19 @@ export interface RequestConnectMessageRequest {
   siteId?: string;
   /** Target workspace root id on a multi-root daemon; omitted means the gateway primary root. */
   workspaceId?: string;
+  /** DSH agent preset id chosen as the session role; omitted keeps the host default/legacy behavior. */
+  agentPreset?: string;
 }
 
 export type PairingMessageRequest = DiscoverGatewaysMessageRequest | RequestConnectMessageRequest;
+
+/** A DSH new-session role option exposed by a gateway that offers session options. */
+export interface AgentPresetOption {
+  id: string;
+  name: string;
+  description: string;
+  isDefault: boolean;
+}
 
 export interface DiscoveredGateway {
   port: number;
@@ -35,8 +45,10 @@ export interface DiscoveredGateway {
    * "busy" behavior instead of offering a side-by-side connect.
    */
   sessionCount?: number;
-  /** Licensed roots reported by a multi-root daemon. Absent on older gateways. */
+  /** Session workspace choices (DSH workspaceRegistry equivalents); falls back to licensed roots on older gateways. */
   workspaces?: Array<{ workspaceId: string; workspaceName: string }>;
+  /** DSH agent preset roles. Absent on gateways that do not offer roles. */
+  agentPresets?: AgentPresetOption[];
 }
 
 export type PairingErrorCode =
@@ -44,6 +56,7 @@ export type PairingErrorCode =
   | "rate-limited"
   | "no-workspace"
   | "unknown-workspace"
+  | "unknown-agent-preset"
   | "unknown-site"
   | "forbidden-origin"
   | "unsupported-media-type"
@@ -86,7 +99,8 @@ export function isPairingMessageRequest(value: unknown): value is PairingMessage
     Number.isInteger(record.port) &&
     isOptionalInteger(record.tabId) &&
     isOptionalString(record.siteId) &&
-    isOptionalString(record.workspaceId);
+    isOptionalString(record.workspaceId) &&
+    isOptionalString(record.agentPreset);
 }
 
 function isOptionalInteger(value: unknown): boolean {

@@ -18,7 +18,7 @@ export interface SessionMaintenanceDeps {
     /** Fired after the session table changed outside a redemption. */
     onChanged?: () => void;
     /** S4 event stream: tokens actually revoked, with the sweep/rotation reason. */
-    onRevoked?: (tokens: readonly string[], reason: 'idle' | 'disconnect-all' | 'restore-filter') => void;
+    onRevoked?: (tokens: readonly string[], reason: 'idle' | 'disconnect-all' | 'restore-filter' | 'browser-tab-closed') => void;
     /** Currently licensed workspace roots; undefined skips restore-time root filtering. */
     getLicensedRoots?: () => readonly string[];
 }
@@ -147,6 +147,18 @@ export class SessionMaintenance {
         this.deps.log(`🔌 Disconnected ${revoked.length} browser session(s); every tab must re-pair.`);
         this.deps.onChanged?.();
         return revoked.length;
+    }
+
+    /** Explicit per-tab logout when the browser closes its tab. */
+    closeSession(token: string): boolean {
+        const revoked = this.sessions.revokeSessions([token]);
+        if (revoked.length === 0) {
+            return false;
+        }
+        this.writeLock.releaseForTokens(revoked);
+        this.persist();
+        this.deps.onRevoked?.(revoked, 'browser-tab-closed');
+        return true;
     }
 
     /** Shared tail of every sweep: release locks, persist, log, refresh UI. */

@@ -11,12 +11,10 @@ import {
   type SetApprovalModeMessageRequest, type SetDefaultApprovalModeMessageRequest,
 } from "./approval_mode";
 import { type SiteSelectors } from './modules/config';
-import { normalizeWorkspaceIds, normalizeWorkspaceName } from './session_fields';
+import { normalizeAgentPreset, normalizeWorkspaceIds, normalizeWorkspaceName } from './session_fields';
 
-// Re-export shared types for convenience
 export type { Session, SiteNetworkCaptureConfig, ToolExecutionPayload, ToolExecutionTransportPayload };
 
-// === Extension-Internal Types ===
 
 export interface HandshakeMessageRequest {
   type: "HANDSHAKE";
@@ -199,6 +197,7 @@ export interface StatusResponse {
   defaultAutoApproveTools?: boolean;
   defaultApprovalMode?: ApprovalMode;
   workspaceId?: string; workspaceName?: string; siteId?: string;
+  agentPreset?: string;
 }
 
 export interface SuccessResponse {
@@ -228,6 +227,7 @@ export interface StoredSession {
   targetOrigin?: string;
   targetUrl?: string;
   allowedOrigins?: string[]; gatewayInstanceId?: string; lastRecoveredAt?: number; allowedWorkspaceIds?: string[]; workspaceName?: string;
+  agentPreset?: string;
 }
 
 export type SessionDisconnectReason = "gateway_unavailable" | "invalid_token" | "invalid_session";
@@ -351,11 +351,8 @@ export function isStatusResponse(value: unknown): value is StatusResponse {
 }
 
 export function isSession(value: unknown): value is Session {
-  return isStoredSession(value) &&
-    typeof value.showLog === "boolean" &&
-    typeof value.autoSend === "boolean" &&
-    typeof value.autoApproveTools === "boolean" &&
-    typeof value.workspaceId === "string";
+  return isStoredSession(value) && typeof value.showLog === "boolean" && typeof value.autoSend === "boolean"
+    && typeof value.autoApproveTools === "boolean" && typeof value.workspaceId === "string";
 }
 
 export function isStoredSession(value: unknown): value is StoredSession {
@@ -367,8 +364,6 @@ export function isStoredSession(value: unknown): value is StoredSession {
 export function normalizeSession(value: unknown): Session | null {
   if (!isStoredSession(value)) {return null;}
 
-  // Legacy sessions only stored the autoApproveTools boolean:
-  // true maps to never-ask; false or missing records adopt the new default.
   const approvalMode = normalizeApprovalMode(value.approvalMode)
     ?? (value.autoApproveTools === true ? "never-ask" : DEFAULT_APPROVAL_MODE);
   return {
@@ -390,6 +385,7 @@ export function normalizeSession(value: unknown): Session | null {
     lastRecoveredAt: typeof value.lastRecoveredAt === "number" ? value.lastRecoveredAt : undefined,
     allowedWorkspaceIds: normalizeWorkspaceIds(value.allowedWorkspaceIds),
     workspaceName: normalizeWorkspaceName(value.workspaceName),
+    agentPreset: normalizeAgentPreset(value.agentPreset),
   };
 }
 
@@ -455,7 +451,7 @@ function isToolExecutionTransportPayload(value: unknown): value is ToolExecution
 function hasValidStoredSessionOptions(value: Record<string, unknown>): boolean {
   return [value.showLog, value.autoSend, value.autoApproveTools].every(isOptionalBoolean) &&
     isOptionalString(value.approvalMode) &&
-    [value.workspaceId, value.siteId, value.targetOrigin, value.targetUrl].every(isOptionalString) &&
+    [value.workspaceId, value.siteId, value.targetOrigin, value.targetUrl, value.agentPreset].every(isOptionalString) &&
     [value.lastGatewayActivityAt, value.gatewayIdleTimeoutMs, value.bridgeRequestMs].every(isOptionalNumber) &&
     isOptionalStringArray(value.allowedOrigins);
 }

@@ -14,6 +14,8 @@ import {
 } from './pairingWorkspace';
 import { SlidingWindowRateLimiter } from './rateLimit';
 import type { GatewayLogger } from './types';
+import type { AgentPresetOption } from './sessionOptions';
+import { readSessionRequest } from './pairingRequest';
 
 /**
  * Gateway discovery and pairing endpoints.
@@ -56,6 +58,8 @@ export type SessionRequestPrompt = {
     workspaceRoot?: string;
     allowedRoots?: readonly string[];
     workspaceNames?: readonly string[];
+    agentPreset?: string;
+    agentPresetName?: string;
 };
 
 /** S4 事件流：一次配对询问（人工确认前）。 */
@@ -68,6 +72,8 @@ export type PairingRequestEvent = {
     workspaceRoot?: string;
     allowedRoots?: readonly string[];
     workspaceNames?: readonly string[];
+    agentPreset?: string;
+    agentPresetName?: string;
 };
 
 /** S4 事件流：同一 requestId 的判定结果（批准/拒绝/异常都发）。 */
@@ -86,6 +92,10 @@ export type PairingRoutesOptions = {
     getWorkspaceRoot: () => string | null;
     /** All licensed workspace roots; defaults to `[getWorkspaceRoot()]` when omitted. */
     getWorkspaceRoots?: () => readonly string[];
+    /** DSH new-session equivalent workspace options; omitted falls back to licensed roots. */
+    getSessionWorkspaces?: () => readonly { workspaceId: string; workspaceName: string }[] | undefined;
+    /** DSH agent preset choices offered as session roles; omitted means no role selector. */
+    getAgentPresets?: () => readonly AgentPresetOption[];
     /** Mount scope when the pairing caller omits workspace ids: primary (default) or all licensed roots. */
     mountDefault?: 'primary' | 'all';
     hasActiveSession: () => boolean;
@@ -121,7 +131,8 @@ export function registerPairingRoutes(app: express.Express, options: PairingRout
             port: options.getPort(),
             sessionActive: options.hasActiveSession(),
             sessionCount: options.getSessionCount(),
-            workspaces: listWorkspaceSummaries(workspaceRoots)
+            workspaces: options.getSessionWorkspaces?.() ?? listWorkspaceSummaries(workspaceRoots),
+            agentPresets: listAgentPresetSummaries(options.getAgentPresets?.())
         });
     });
 
@@ -143,13 +154,9 @@ type PreparedPairing = {
     requestOrigin: string;
     targetUrl: string;
     workspaceIds: string[];
+    agentPreset?: string;
 };
 
-type SessionRequestBody = {
-    siteId?: string;
-    requestOrigin: string;
-    workspaceIds: string[];
-};
 
 async function handleSessionRequest(
     req: express.Request,
@@ -186,35 +193,22 @@ async function handleSessionRequest(
         });
     }
 
-    const binding = resolveMountBinding(
+    const baseBinding = resolveMountBinding(
         workspace.binding,
         prepared.workspaceIds,
         licensedRoots,
         options.mountDefault
     );
-    const { primaryRoot, allowedRoots } = binding;
-    const workspaceName = path.basename(primaryRoot);
-    const workspaceNames = allowedRoots.map(root => path.basename(root));
+    const requestedRole = resolveRequestedRole(options, prepared.agentPreset);
+    if (!requestedRole.ok) {
+        return reject(res, options, requestedRole.failure);
+    }
+    const binding = bindSelectedRole(baseBinding, requestedRole.preset);
+    const prompt = createSessionRequestPrompt(prepared, binding, requestedRole.preset);
     const requestId = randomUUID();
-    options.onPairingRequest?.({
-        requestId,
-        siteId: prepared.site.id,
-        siteName: prepared.site.name,
-        requestOrigin: prepared.requestOrigin,
-        workspaceName,
-        workspaceRoot: primaryRoot,
-        allowedRoots,
-        workspaceNames
-    });
+    options.onPairingRequest?.({ requestId, siteId: prepared.site.id, ...prompt });
     let declinedReason: string | undefined;
-    const approved = await options.requestUserConfirmation({
-        requestOrigin: prepared.requestOrigin,
-        siteName: prepared.site.name,
-        workspaceName,
-        workspaceRoot: primaryRoot,
-        allowedRoots,
-        workspaceNames
-    }).catch((error: unknown) => {
+    const approved = await options.requestUserConfirmation(prompt).catch((error: unknown) => {
         declinedReason = error instanceof Error ? error.message : String(error);
         return false;
     });
@@ -234,6 +228,52 @@ async function handleSessionRequest(
     }
 
     issueApprovedLaunchCode(res, options, prepared, requestId, binding);
+}
+
+type RequestedRoleResolution =
+    | { ok: true; preset?: AgentPresetOption }
+    | { ok: false; failure: PairingFailure };
+
+function resolveRequestedRole(options: PairingRoutesOptions, requestedId: string | undefined): RequestedRoleResolution {
+    if (!requestedId) {
+        return { ok: true };
+    }
+    const preset = (options.getAgentPresets?.() ?? []).find(item => item.id === requestedId);
+    if (!preset) {
+        return {
+            ok: false,
+            failure: {
+                status: 409,
+                error: 'unknown-agent-preset',
+                log: '⛔ Pairing request rejected: requested role is not offered by this gateway.'
+            }
+        };
+    }
+    return { ok: true, preset };
+}
+
+function bindSelectedRole(
+    binding: ResolvedPairingWorkspace,
+    preset: AgentPresetOption | undefined
+): ResolvedPairingWorkspace {
+    return preset ? { ...binding, agentPreset: preset.id } : binding;
+}
+
+function createSessionRequestPrompt(
+    prepared: PreparedPairing,
+    binding: ResolvedPairingWorkspace,
+    preset: AgentPresetOption | undefined
+): SessionRequestPrompt {
+    const { primaryRoot, allowedRoots } = binding;
+    return {
+        requestOrigin: prepared.requestOrigin,
+        siteName: prepared.site.name,
+        workspaceName: path.basename(primaryRoot),
+        workspaceRoot: primaryRoot,
+        allowedRoots,
+        workspaceNames: allowedRoots.map(root => path.basename(root)),
+        ...(preset ? { agentPreset: preset.id, agentPresetName: preset.name } : {})
+    };
 }
 
 /** Applies the optional `mountDefault: all` fallback only when the caller omitted workspace ids. */
@@ -365,7 +405,13 @@ function preparePairing(
         };
     }
 
-    return { site, requestOrigin, targetUrl, workspaceIds: parsed.workspaceIds };
+    return {
+        site,
+        requestOrigin,
+        targetUrl,
+        workspaceIds: parsed.workspaceIds,
+        ...(parsed.agentPreset ? { agentPreset: parsed.agentPreset } : {})
+    };
 }
 
 function reject(res: express.Response, options: PairingRoutesOptions, failure: PairingFailure): void {
@@ -395,49 +441,13 @@ function isAllowedCallerOrigin(
         sites.some(site => normalizeOrigin(site.address) === origin);
 }
 
-function readSessionRequest(body: unknown): SessionRequestBody | null {
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-        return null;
-    }
-
-    const record = body as Record<string, unknown>;
-    const requestOrigin = typeof record.requestOrigin === 'string' ? record.requestOrigin.trim() : '';
-    if (!requestOrigin || !isOptionalNonEmptyString(record.siteId)) {
-        return null;
-    }
-    const workspaceIds = readRequestedWorkspaceIds(record);
-    if (!workspaceIds) {
-        return null;
-    }
-
-    const siteId = typeof record.siteId === 'string' ? record.siteId.trim() : '';
-    return {
-        requestOrigin,
-        workspaceIds,
-        ...(siteId ? { siteId } : {})
-    };
-}
-
-function isOptionalNonEmptyString(value: unknown): boolean {
-    return value === undefined || (typeof value === 'string' && value.trim().length > 0);
-}
-
-function readRequestedWorkspaceIds(record: Record<string, unknown>): string[] | null {
-    if (!isOptionalNonEmptyString(record.workspaceId)) {
-        return null;
-    }
-    if (record.workspaceIds === undefined) {
-        return typeof record.workspaceId === 'string' ? [record.workspaceId.trim()] : [];
-    }
-    if (!Array.isArray(record.workspaceIds) || record.workspaceIds.length === 0
-        || !record.workspaceIds.every(id => typeof id === 'string' && id.trim().length > 0)) {
-        return null;
-    }
-    const ids = record.workspaceIds.map(id => (id as string).trim());
-    if (typeof record.workspaceId === 'string' && !ids.includes(record.workspaceId.trim())) {
-        ids.unshift(record.workspaceId.trim());
-    }
-    return ids;
+function listAgentPresetSummaries(presets: readonly AgentPresetOption[] | undefined): AgentPresetOption[] {
+    return (presets ?? []).map(preset => ({
+        id: preset.id,
+        name: preset.name,
+        description: preset.description,
+        isDefault: preset.isDefault === true
+    }));
 }
 
 /**

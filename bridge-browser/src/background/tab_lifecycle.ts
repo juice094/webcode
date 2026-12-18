@@ -1,8 +1,8 @@
-import { BRANDING } from '@webcode/shared';
+import { BRANDING, PROTOCOL } from '@webcode/shared';
 
 import { updateBadge } from './badge';
 import { clearSessionExpiryCheck } from './session_health';
-import { getCurrentProtocolSession, removeSession, suspendSession } from './sessions';
+import { getCurrentProtocolSession, getSession, removeSession, suspendSession } from './sessions';
 import { checkUrlSafety, isBridgePageUrl } from './url_safety';
 
 export async function handleTabUpdated(
@@ -59,10 +59,26 @@ export async function handleTabUpdated(
 }
 
 export function handleTabRemoved(tabId: number) {
-  void Promise.all([
-    removeSession(tabId),
-    clearSessionExpiryCheck(tabId),
-  ]);
+  void (async () => {
+    const session = await getSession(tabId);
+    if (session) {
+      // The daemon port is shared and remains available for other tabs, but the
+      // closed tab's token must be released immediately instead of waiting for
+      // the gateway's idle timeout.
+      try {
+        await fetch(`http://127.0.0.1:${session.port}/v1/session/close`, {
+          method: "POST",
+          headers: { [PROTOCOL.authHeaderName]: session.token },
+        });
+      } catch {
+        // Gateway already gone: local cleanup below still revokes this tab.
+      }
+    }
+    await Promise.all([
+      removeSession(tabId),
+      clearSessionExpiryCheck(tabId),
+    ]);
+  })();
 }
 
 function ignoreRuntimeError(_error: unknown): void {

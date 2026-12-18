@@ -17,6 +17,8 @@ export const SESSION_STATE_KEY_PREFIX = 'webcode.bridgeSessions.';
 export interface SessionRootBinding {
     allowedRoots?: readonly string[];
     primaryRoot?: string;
+    /** DSH agent preset selected as the session role (equivalent to new-session options). */
+    agentPreset?: string;
 }
 
 /** Shape of one row in the persisted session table. */

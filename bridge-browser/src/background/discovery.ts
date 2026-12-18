@@ -41,6 +41,7 @@ export function parsePingResponse(value: unknown, port: number): DiscoveredGatew
     sessionActive: record.sessionActive,
     sessionCount: normalizeSessionCount(record.sessionCount),
     workspaces: normalizeWorkspaces(record.workspaces),
+    agentPresets: normalizeAgentPresets(record.agentPresets),
   };
 }
 
@@ -69,6 +70,37 @@ function normalizeWorkspaces(
     workspaces.push({ workspaceId: record.workspaceId, workspaceName: record.workspaceName });
   }
   return workspaces;
+}
+
+/** Optional DSH role roster from a gateway that offers new-session equivalent options. */
+function normalizeAgentPresets(
+  value: unknown
+): Array<{ id: string; name: string; description: string; isDefault: boolean }> | undefined {
+  if (!Array.isArray(value) || value.length === 0) {
+    return undefined;
+  }
+  const presets: Array<{ id: string; name: string; description: string; isDefault: boolean }> = [];
+  for (const item of value) {
+    const preset = normalizeAgentPreset(item);
+    if (preset && !presets.some(existing => existing.id === preset.id)) {presets.push(preset);}
+  }
+  return presets;
+}
+
+function normalizeAgentPreset(
+  item: unknown
+): { id: string; name: string; description: string; isDefault: boolean } | null {
+  if (typeof item !== "object" || item === null) {return null;}
+  const record = item as Record<string, unknown>;
+  if (typeof record.id !== "string" || record.id.trim() === "") {return null;}
+  if (record.name !== undefined && typeof record.name !== "string") {return null;}
+  if (record.description !== undefined && typeof record.description !== "string") {return null;}
+  return {
+    id: record.id,
+    name: typeof record.name === "string" && record.name.trim() !== "" ? record.name : record.id,
+    description: typeof record.description === "string" ? record.description : "",
+    isDefault: record.isDefault === true,
+  };
 }
 
 /**

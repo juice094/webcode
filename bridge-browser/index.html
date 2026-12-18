@@ -99,22 +99,25 @@
 
     <div id="disconnectedView" class="hidden">
       <div class="disconnected-stack">
-        <div id="disconnectedStatusCard" class="card status-card disconnected">
+        <div id="disconnectedStatusCard" class="status-strip disconnected">
           <p id="disconnectedTitle" class="connection-label disconnected">
-            🔴 Disconnected from the gateway
+            Disconnected from the gateway
           </p>
+          <div id="openInVsCodeCard" class="subtle-link-row">
+            <a id="openInVsCodeLink" class="btn link-button"></a>
+          </div>
         </div>
 
-        <div id="openInVsCodeCard" class="card">
-          <a id="openInVsCodeLink" class="btn"></a>
-        </div>
-
-        <div id="discoveredCard" class="card discovered-card">
-          <p class="section-title"><span id="discoveredTitle">Workspaces</span></p>
-          <p id="discoveredHint" class="preset-hint">Pick a running gateway workspace.</p>
+        <div id="discoveredCard" class="discovered-card">
+          <div class="discovered-heading">
+            <div class="discovered-heading-copy">
+              <p class="section-title"><span id="discoveredTitle">Connect to a workspace</span></p>
+              <p id="discoveredHint" class="section-subtitle">Choose a workspace and role, then connect this tab.</p>
+            </div>
+            <button id="rescanGatewaysBtn" class="text-button" type="button">Rescan</button>
+          </div>
           <div id="discoveredList" class="discovered-list"></div>
-          <button id="rescanGatewaysBtn" class="btn secondary" type="button">Rescan</button>
-          <p id="discoveredStatus" class="preset-hint" role="status"></p>
+          <p id="discoveredStatus" class="inline-status" role="status"></p>
         </div>
 
         <p id="suspendedHint" class="card suspended-hint hidden">
@@ -131,26 +134,24 @@
           </p>
         </div>
 
-        <div id="installCard" class="install-card">
-          <div class="install-section installed-action-card">
-            <p class="section-title">
-              <span id="installedTitle">Gateway installed?</span>
-            </p>
+        <details id="installCard" class="help-card">
+          <summary class="help-summary">
+            <span id="installedTitle" class="section-title">Gateway not reachable?</span>
+            <span class="help-caret" aria-hidden="true"></span>
+          </summary>
+          <div class="help-body">
             <p id="installedDesc" class="install-desc">
               Start the gateway on its host and follow the steps to launch.
             </p>
+            <div class="marketplace-block">
+              <p id="notInstalledTitle" class="help-label">Using the legacy VS Code host?</p>
+              <p class="marketplace-hint">
+                <span id="marketplaceHint">Search its extension marketplace for:</span>
+                <span class="marketplace-query">webcode gateway</span>
+              </p>
+            </div>
           </div>
-
-          <div class="install-section marketplace-card">
-            <p class="section-title">
-              <span id="notInstalledTitle">Gateway not installed?</span>
-            </p>
-            <p id="marketplaceHint" class="marketplace-hint">
-              Search your host's extension marketplace for:
-            </p>
-            <p class="marketplace-query">webcode gateway</p>
-          </div>
-        </div>
+        </details>
       </div>
     </div>
 

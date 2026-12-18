@@ -28,6 +28,7 @@ import { basename } from 'path';
 
 import type { SessionRequestPrompt } from '../gateway/pairingRoutes';
 import { createDshCapabilityHost } from './capabilityHost';
+import type { SessionOptionCatalog } from '../gateway/sessionOptions';
 import type {
     ConfigStore,
     GatewayHostServices,
@@ -80,7 +81,9 @@ function askPairingBridge(
         requestOrigin: request.requestOrigin,
         workspaceName: request.workspaceName,
         ...(request.workspaceRoot ? { workspaceRoot: request.workspaceRoot } : {}),
-        ...(request.allowedRoots ? { allowedRoots: [...request.allowedRoots] } : {})
+        ...(request.allowedRoots ? { allowedRoots: [...request.allowedRoots] } : {}),
+        ...(request.agentPreset ? { agentPreset: request.agentPreset } : {}),
+        ...(request.agentPresetName ? { agentPresetName: request.agentPresetName } : {})
     });
 
     return new Promise<BridgeVerdict>((resolve) => {
@@ -263,6 +266,8 @@ export interface DshHostOptions {
     appRoot?: string;
     /** 宿主能力桥参数（DSH loopback 端点、随机令牌与模式）；缺省走本地工具栈。 */
     capabilityBridge?: { url?: string; token?: string; mode?: string };
+    /** DSH 新建会话的等价选项目录；缺省走许可根列表且不提供角色。 */
+    sessionOptions?: SessionOptionCatalog;
 }
 
 export function createDshHostServices(options: DshHostOptions): GatewayHostServices {
@@ -275,6 +280,7 @@ export function createDshHostServices(options: DshHostOptions): GatewayHostServi
         appRoot: options.appRoot,
         capabilities: options.capabilityBridge
             ? createDshCapabilityHost({ ...options.capabilityBridge, logger })
-            : undefined
+            : undefined,
+        ...(options.sessionOptions ? { sessionOptions: options.sessionOptions } : {})
     };
 }

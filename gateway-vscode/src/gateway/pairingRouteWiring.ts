@@ -30,6 +30,8 @@ export type PairingSurfaceDeps = {
     getExtensionVersion: () => string;
     issueBridgeCode: (siteId: string, targetUrl: string, binding?: SessionRootBinding) => string;
     confirmSessionRequest: ((prompt: SessionRequestPrompt) => Promise<boolean>) | null;
+    /** Explicit per-tab logout; releases token, write locks and persisted table entry. */
+    closeSession?: (token: string) => boolean;
     onSessionActivated: (session: { token: string; siteId: string }) => void;
     recordActivity: () => void;
     events: GatewayEventWiring;
@@ -62,6 +64,8 @@ export function registerPairingSurface(deps: PairingSurfaceDeps): void {
         getPort: deps.getPort,
         getWorkspaceRoot,
         getWorkspaceRoots: () => host.workspace.getWorkspaceRoots(),
+        getSessionWorkspaces: () => host.sessionOptions?.workspaces,
+        getAgentPresets: () => host.sessionOptions?.agentPresets ?? [],
         mountDefault: deps.config.mountDefault,
         hasActiveSession: () => sessions.hasActiveSession(),
         getSessionCount: () => sessions.getSessionCount(),
@@ -81,6 +85,8 @@ export function registerStatusSurface(deps: PairingSurfaceDeps): void {
     registerConfigRoutes(app, config, log, status, {
         getWorkspaceRoots: () => host.workspace.getWorkspaceRoots(),
         getPrimaryWorkspaceRoot: () => host.workspace.getPrimaryWorkspaceRoot(),
+        getSessionOptions: () => host.sessionOptions,
+        closeSession: token => deps.closeSession?.(token) ?? false,
         getSession: req => (req as BridgeSessionRequest).bridgeSession ?? null
     });
 }

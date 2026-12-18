@@ -1,44 +1,42 @@
-# webcode bridge (浏览器扩展)
+# webcode bridge（浏览器扩展）
 
 语言：中文 | [English](README.md)
 
-项目地址：https://github.com/juice094/webcode（源自 [three-water666/webcode](https://github.com/three-water666/webcode)，独立维护）
+`webcode` 的网页桥接扩展。当前主路径是连接 **DSH 本地网关**：同一网关端口可承载多个标签页和多个浏览器进程，每个标签页独立选择工作区、角色并持有自己的会话 token。
 
-> **重要提示**
-> 本扩展是 **webcode gateway** 的配套组件。
-> 使用前，请务必在 VS Code 中安装并启动 `webcode gateway` 插件。
-> 对大多数用户，推荐的 `Edge 独立保活模式` 会从 VS Code 插件中自动加载这个 bridge，不需要手动安装浏览器扩展。
+## 使用方式
 
-## 简介
-**webcode bridge** 是连接 Web AI（如 Gemini, ChatGPT, DeepSeek）与本地 VS Code 环境的桥梁。它负责拦截特定的 AI 工具调用请求，并将其安全地转发给本地的 VS Code 服务器，从而让云端 AI 能够“看见”并“操作”您的本地项目。
+1. 在 DSH 宿主启用 `dsh-local-gateway` 的 webcode 组件并启动 `dsh web`；插件会自动拉起本地网关。
+2. 打开 DeepSeek 等受支持站点，点击工具栏中的 webcode bridge 图标。
+3. 在 popup 里选择工作区与角色，点击「连接当前页面」，在 DSH 弹出的配对确认卡中选择「允许」并提交。
+4. 网页 AI 可通过本地网关使用所选工作区的规则、Skills 与工具。初始化上下文、工具调用和结果回填都由扩展处理。
 
-## 使用方法
+如果尚未找到本地网关，展开 popup 底部的「找不到网关？查看启动方式」。旧 VS Code 宿主仍可在扩展市场搜索 `webcode gateway`，这是兼容路径。
 
-1. **推荐启动**: 在 VS Code 中打开文件夹，从状态栏启动 **webcode gateway**，然后选择目标 AI 站点。默认的 `Edge 独立保活模式` 会自动加载这个 bridge。
-2. **手动浏览器方式**: 如果使用普通 Chrome/Edge、系统默认浏览器、用户配置保活模式，需要先手动安装这个浏览器扩展。
-3. **自动连接**: 从 webcode 打开 Gemini 或其他支持的 AI 网页。插件会自动检测并连接到本地服务（图标变绿）。
-4. **开始对话**: 打开新对话，先输入您的实际需求，再在同一条消息末尾添加 `/webcode` 或 `@webcode`。当 webcode 询问是否添加初始化上下文时，点击 **添加** 或按 Enter。webcode 会把触发词替换为完整初始化上下文，确认消息内容后由您手动发送。若内容超过当前站点输入框限制，webcode 会优先把完整上下文作为 txt 附件添加到消息中。
-5. **排查故障**: 如果图标显示红色或灰色，请点击插件图标查看详细的故障排查指引。
+## 连接与生命周期
+
+- **发现网关**：探测 `127.0.0.1:34567–34576` 的 `/v1/ping`，读取工作区、角色和在线会话数。
+- **独立会话**：每个标签页在 `chrome.storage.local` 保存 `session_<tabId>`；同一端口上的多个标签页 / 浏览器进程可并发连接，互不占用。
+- **关闭释放**：关闭标签页时调用认证的 `POST /v1/session/close`，吊销该标签的 token、释放写锁并持久化；daemon 端口保留给其它会话和后续连接复用。
+- **页面安全状态**：`active` 可调用工具；`suspended`（当前页面 URL 不在已连接站点）暂停本地工具，回到目标站点自动恢复；`missing` / `invalid` 需要在 popup 重新连接。
+- **更新扩展后**：每个正在运行的浏览器 profile（包括独立启动的并发浏览器）都需要在 `edge://extensions` reload 一次扩展，避免 service worker 继续运行旧 bundle。
+
+## 开发
+
+```bash
+pnpm exec tsc --noEmit
+pnpm test
+pnpm run build
+```
+
+源码在 `src/`，构建产物在 `dist/`。DSH 宿主的安装目录为 `%LOCALAPPDATA%/webcode/browser-extensions/bridge`，由安装脚本部署；开发者也可以用 `--load-extension=<...>/bridge-browser/dist` 启动测试 profile。
 
 ## 相关文档
 
-- [项目快速开始与完整文档](../README_zh.md)
-- [浏览器模式指南](../doc/getting-started/BROWSER_MODE_GUIDE_zh.md)
-- [常见问题](../doc/getting-started/FAQ_GUIDE_zh.md)
-- [English README](README.md)
+- [DSH-first 架构说明](../doc/architecture/DSH_FIRST_zh.md)
+- [项目说明](../README_zh.md)
+- [文档目录](../doc/README_zh.md)
 
-## Session 状态
-
-浏览器扩展后台会按当前 tab 的 session 和 URL 安全性区分以下状态：
-
-- `active`: 当前 tab 有完整 session，且当前 URL 在安全范围内。回到绑定的 AI 站点，或打开同一 gateway 端口的 `/bridge` 页面时，工具调用可以继续。
-- `missing`: 当前 tab 没有存过 session。通常表示还没有从 VS Code 发起连接，或 session 已被清理，需要重新连接。
-- `invalid`: 存储里有 session，但缺少 `siteId`、`targetOrigin`、`targetUrl` 等必要字段。插件会删除这个坏 session，并提示从 VS Code 重新连接。
-- `suspended`: 当前 tab 有完整 session，但当前 URL 不安全或无法确认安全。比如跳到第三方登录页、任意 localhost dev server 页面或第三方回调页时，本页会禁用本地工具；回到绑定目标站点后会自动恢复。
-
-## 获取 VS Code 插件
-请在 VS Code 扩展商店中搜索：`webcode gateway`
-
----
 ## 许可证
+
 MIT License

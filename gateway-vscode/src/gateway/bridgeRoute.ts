@@ -137,16 +137,15 @@ export function registerBridgeRoute(app: express.Express, options: BridgeRouteOp
         }
 
         const mount = resolveRedemptionMount(launch, options.getWorkspaceRoot());
-        const token = options.activateSession({
-            siteId: resolvedLaunch.site.id,
-            ...(mount.primaryRoot ? { primaryRoot: mount.primaryRoot, allowedRoots: mount.allowedRoots } : {})
-        });
+        const token = options.activateSession(
+            createActivationIdentity(resolvedLaunch.site.id, mount, launch.agentPreset)
+        );
         const workspaceId = createWorkspaceId(mount.primaryRoot);
         options.recordActivity();
         options.onSessionActivated?.({ token, siteId: resolvedLaunch.site.id });
         options.log(`🔐 Bridge code redeemed for ${resolvedLaunch.site.id} in workspace [${workspaceId}].`);
 
-        res.json(createRedemptionPayload(options, resolvedLaunch, token, mount, workspaceId));
+        res.json(createRedemptionPayload(options, resolvedLaunch, token, mount, launch.agentPreset));
     });
 
     app.get('/favicon.ico', (_req, res) => {
@@ -164,9 +163,10 @@ function createRedemptionPayload(
     launch: { site: ResolvedAiSiteConfig; targetUrl: string },
     token: string,
     mount: RedemptionMount,
-    workspaceId: string
+    agentPreset?: string
 ): Record<string, unknown> {
     const bridgeRequestMs = options.getBridgeRequestMs();
+    const workspaceId = createWorkspaceId(mount.primaryRoot);
     return {
         success: true,
         token,
@@ -181,7 +181,25 @@ function createRedemptionPayload(
         ...(bridgeRequestMs > 0 ? { bridgeRequestMs } : {}),
         primaryWorkspaceId: workspaceId,
         allowedWorkspaceIds: mount.allowedRoots.map(root => createWorkspaceId(root)),
-        workspaceName: mount.primaryRoot ? path.basename(mount.primaryRoot) : null
+        workspaceName: mount.primaryRoot ? path.basename(mount.primaryRoot) : null,
+        ...(agentPreset ? { agentPreset } : {})
+    };
+}
+
+function createActivationIdentity(
+    siteId: string,
+    mount: RedemptionMount,
+    agentPreset?: string
+): {
+    siteId: string;
+    primaryRoot?: string;
+    allowedRoots?: readonly string[];
+    agentPreset?: string;
+} {
+    return {
+        siteId,
+        ...(mount.primaryRoot ? { primaryRoot: mount.primaryRoot, allowedRoots: mount.allowedRoots } : {}),
+        ...(agentPreset ? { agentPreset } : {})
     };
 }
 
@@ -260,7 +278,8 @@ export function issueBridgeCodeForLaunch(
         siteId: site.id,
         targetUrl: resolvedTarget,
         ...(binding?.primaryRoot ? { primaryRoot: binding.primaryRoot } : {}),
-        ...(binding?.allowedRoots ? { allowedRoots: [...binding.allowedRoots] } : {})
+        ...(binding?.allowedRoots ? { allowedRoots: [...binding.allowedRoots] } : {}),
+        ...(binding?.agentPreset ? { agentPreset: binding.agentPreset } : {})
     });
 }
 

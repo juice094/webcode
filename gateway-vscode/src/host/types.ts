@@ -13,6 +13,7 @@ import type * as vscode from 'vscode';
 import type { StoredBridgeSession } from '../extension/sessionToken';
 import type { SessionRequestPrompt } from '../gateway/pairingRoutes';
 import type { CapabilityHost } from './capabilityHost';
+import type { SessionOptionCatalog } from '../gateway/sessionOptions';
 
 /**
  * 扩展版本来源。今天 GatewayManager 持有整个 vscode.ExtensionContext 只是
@@ -196,6 +197,11 @@ export interface GatewayHostServices {
     appRoot: string | undefined;
     /** 宿主能力面（全挂载根规则/技能/工具转发）；缺省走本地实现。 */
     capabilities?: CapabilityHost;
+    /**
+     * DSH 新建会话选项的等价目录（工作区注册表 + agent preset 角色）；缺省的
+     * VS Code/旧宿主继续走「许可根即工作区、无角色」的旧行为。
+     */
+    sessionOptions?: SessionOptionCatalog;
 }
 
 /** 终端宿主缺失时的占位实现：无终端能力（available=false），创建终端即报错（不静默降级）。 */

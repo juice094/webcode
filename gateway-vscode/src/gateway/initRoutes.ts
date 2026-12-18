@@ -7,6 +7,7 @@ import { createWorkspaceId } from './bridgeRoute';
 import type { GatewayConfig, GatewayLogger } from './types';
 import { buildSyncedAiSites } from './syncedSites';
 import { resolveSessionWorkspaceView } from './toolCallWiring';
+import type { SessionOptionCatalog } from './sessionOptions';
 
 /**
  * Build identity reported by `/v1/status`. Additive on purpose: the browser
@@ -29,6 +30,9 @@ export type GatewayStatusDetails = {
 export type StatusWorkspaceView = {
     getWorkspaceRoots: () => readonly string[];
     getPrimaryWorkspaceRoot: () => string | null;
+    getSessionOptions?: () => SessionOptionCatalog | undefined;
+    /** Revokes the authenticated tab's token (explicit browser tab close). */
+    closeSession?: (token: string) => boolean;
     getSession: (req: express.Request) => BridgeSessionRecord | null;
 };
 
@@ -69,25 +73,64 @@ function buildWorkspaceFields(view?: StatusWorkspaceView, req?: express.Request)
     const roots = view.getWorkspaceRoots();
     const primaryRoot = view.getPrimaryWorkspaceRoot();
     const session = req ? view.getSession(req) : null;
-    const mount = session?.allowedRoots
-        ? resolveSessionWorkspaceView(
-            { getWorkspaceRoots: () => [...roots], getPrimaryWorkspaceRoot: () => primaryRoot },
-            [],
-            session
-        )
-        : null;
+    const sessionOptions = view.getSessionOptions?.();
     return {
-        workspaces: roots.map(root => ({
+        ...buildStatusWorkspaceCatalog(roots, primaryRoot, sessionOptions),
+        ...buildAgentPresetStatus(session, sessionOptions),
+        sessionMount: buildSessionMount(session, roots, primaryRoot)
+    };
+}
+
+function buildStatusWorkspaceCatalog(
+    roots: readonly string[],
+    primaryRoot: string | null,
+    sessionOptions: SessionOptionCatalog | undefined
+) {
+    const workspaceOptions = sessionOptions?.workspaces.length
+        ? sessionOptions.workspaces
+        : roots.map(root => ({
             workspaceId: createWorkspaceId(root),
-            workspaceName: path.basename(root),
-            isPrimary: root === primaryRoot
-        })),
-        sessionMount: mount
-            ? {
-                primaryWorkspaceId: createWorkspaceId(mount.workspaceRoot),
-                allowedWorkspaceIds: mount.workspaceRoots.map(root => createWorkspaceId(root))
-            }
-            : null
+            workspaceName: path.basename(root)
+        }));
+    const primaryWorkspaceId = createWorkspaceId(primaryRoot);
+    return {
+        workspaces: workspaceOptions.map(option => ({
+            workspaceId: option.workspaceId,
+            workspaceName: option.workspaceName,
+            isPrimary: option.workspaceId === primaryWorkspaceId
+        }))
+    };
+}
+
+function buildAgentPresetStatus(
+    session: BridgeSessionRecord | null,
+    sessionOptions: SessionOptionCatalog | undefined
+) {
+    const agentPreset = session?.agentPreset ?? null;
+    if (!agentPreset) {
+        return { agentPreset: null, agentPresetName: null };
+    }
+    const agentPresetName = sessionOptions?.agentPresets.find(preset => preset.id === agentPreset)?.name
+        ?? agentPreset;
+    return { agentPreset, agentPresetName };
+}
+
+function buildSessionMount(
+    session: BridgeSessionRecord | null,
+    roots: readonly string[],
+    primaryRoot: string | null
+) {
+    if (!session?.allowedRoots) {
+        return null;
+    }
+    const mount = resolveSessionWorkspaceView(
+        { getWorkspaceRoots: () => [...roots], getPrimaryWorkspaceRoot: () => primaryRoot },
+        [],
+        session
+    );
+    return {
+        primaryWorkspaceId: createWorkspaceId(mount.workspaceRoot),
+        allowedWorkspaceIds: mount.workspaceRoots.map(root => createWorkspaceId(root))
     };
 }
 
@@ -120,5 +163,15 @@ export function registerConfigRoutes(
 
     app.post('/v1/config', (req, res) => {
         res.json({ success: true });
+    });
+
+    app.post('/v1/session/close', (req, res) => {
+        const token = workspaceView?.getSession(req)?.token;
+        if (!token || !workspaceView?.closeSession) {
+            res.status(404).json({ success: false, error: 'session-not-found' });
+            return;
+        }
+        const closed = workspaceView.closeSession(token);
+        res.json({ success: closed });
     });
 }

@@ -82,4 +82,40 @@ suite('Capability host', () => {
             await new Promise<void>(resolve => server.close(() => resolve()));
         }
     });
+
+    test('forwards quiet unchanged on the host bridge execution request', async () => {
+        let seenArgs: Record<string, unknown> | undefined;
+        let seenAgentPreset: string | undefined;
+        const executeCommandLike: LocalTool = {
+            definition: { name: 'execute_command', description: 'cmd', inputSchema: { type: 'object' } },
+            execute: () => Promise.resolve({ content: [{ type: 'text', text: 'local' }] })
+        };
+        const tools = wrapToolsWithCapabilityHost(
+            new Map([['execute_command', executeCommandLike]]),
+            {
+                mode: 'bridge',
+                executeTool: (input) => {
+                    seenArgs = input.args;
+                    seenAgentPreset = input.agentPreset;
+                    return Promise.resolve({
+                        content: [{ type: 'text', text: 'Command completed successfully.' }],
+                        isError: false,
+                        success: true
+                    });
+                }
+            }
+        );
+        const context = {
+            workspaceRoot: '/ws/a',
+            workspaceRoots: ['/ws/a'],
+            agentPreset: 'review'
+        } as unknown as ToolExecutionContext;
+        const result = await tools.get('execute_command')!.execute(
+            { command: 'echo hi', quiet: true },
+            context
+        );
+        assert.deepStrictEqual(seenArgs, { command: 'echo hi', quiet: true });
+        assert.strictEqual(seenAgentPreset, 'review');
+        assert.strictEqual(result.success, true);
+    });
 });

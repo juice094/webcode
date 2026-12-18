@@ -2,6 +2,8 @@
 
 > This index is available in Chinese only.（本索引仅提供中文版本。）
 
+> 当前主路径是 DSH 本地网关 + 浏览器扩展，架构与连接流程见 [DSH-first 架构说明](../architecture/DSH_FIRST_zh.md)。本目录工具/设计说明多数来自共享网关或旧 VS Code 宿主阶段，作为机制参考保留。
+
 本目录收录工具清单、工具设计说明与长期有效的判定清单，供查阅而非顺序阅读。
 
 上级索引 / Parent: [English](../README.md) · [简体中文](../README_zh.md)

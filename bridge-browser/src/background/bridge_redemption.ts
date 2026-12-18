@@ -18,6 +18,7 @@ export interface RedeemedBridgeSession {
   primaryWorkspaceId?: string;
   allowedWorkspaceIds?: string[];
   workspaceName?: string;
+  agentPreset?: string;
 }
 
 interface BridgeSessionPayload extends Record<string, unknown> {
@@ -74,6 +75,7 @@ export function normalizeRedeemedBridgeSession(value: unknown): RedeemedBridgeSe
     primaryWorkspaceId: typeof value.primaryWorkspaceId === "string" ? value.primaryWorkspaceId : undefined,
     allowedWorkspaceIds: normalizeWorkspaceIds(value.allowedWorkspaceIds),
     workspaceName: typeof value.workspaceName === "string" ? value.workspaceName : undefined,
+    agentPreset: typeof value.agentPreset === "string" ? value.agentPreset : undefined,
   };
 }
 

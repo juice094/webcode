@@ -2,43 +2,41 @@
 
 Language: English | [中文](README_zh.md)
 
-Project: https://github.com/juice094/webcode (originated from [three-water666/webcode](https://github.com/three-water666/webcode), independently maintained)
-
-> **IMPORTANT**
-> This extension is a companion for **webcode gateway**.
-> You must install and start the `webcode gateway` extension in VS Code before using this.
-> For most users, the recommended `Edge Isolated Keepalive` mode auto-loads this bridge from the VS Code extension, so manual browser-extension installation is not required.
-
-## Introduction
-**webcode bridge** is the connector that links Web AI Chatbots (Gemini, ChatGPT, DeepSeek, etc.) to your local VS Code environment. It intercepts specific AI tool calls and securely forwards them to your local VS Code server, allowing the cloud AI to "see" and "operate" on your local projects.
+The web bridge extension for `webcode`. Its primary path is the **DSH local gateway**: one gateway port can serve multiple tabs and multiple browser processes. Every tab chooses its own workspace and role and holds its own session token.
 
 ## Usage
 
-1. **Recommended Launch**: Open a folder in VS Code, start **webcode gateway** from the status bar, and choose an AI site. The default `Edge Isolated Keepalive` mode loads this bridge automatically.
-2. **Manual Browser Modes**: If you use regular Chrome/Edge, the system default browser, or user-profile keepalive mode, install this browser extension manually first.
-3. **Auto Connect**: Open Gemini or other supported AI pages from webcode. The extension will automatically detect and connect to the local service (the icon will turn green).
-4. **Start Chatting**: Open a new chat, type your actual request first, then add `/webcode` or `@webcode` at the end of the same message. When webcode asks whether to add the initialization context, choose **Add** or press Enter. webcode replaces the trigger word with the full initialization context, then you can review and send the message yourself. If the content exceeds the current site's input limit, webcode first attaches the full context as a txt file.
-5. **Troubleshooting**: If the icon is red or gray, click the icon to view detailed troubleshooting steps.
+1. Enable the webcode component of `dsh-local-gateway` in DSH and start `dsh web`; the plugin brings up the local gateway automatically.
+2. Open a supported site such as DeepSeek, then click the webcode bridge icon in the browser toolbar.
+3. In the popup choose a workspace and role, click **Connect this tab**, and approve the pairing card in DSH.
+4. The web AI can then use the selected workspace's rules, Skills, and tools through the local gateway. The extension handles initialization context, tool calls, and result delivery.
 
-## Related Documentation
+If no local gateway is found, expand **Can't find a gateway?** at the bottom of the popup. The legacy VS Code host is still available via `webcode gateway` in its extension marketplace.
 
-- [Project quick start and full documentation](../README.md)
-- [Browser mode guide](../doc/getting-started/BROWSER_MODE_GUIDE.md)
-- [FAQ](../doc/getting-started/FAQ_GUIDE.md)
-- [中文 README](README_zh.md)
+## Connection and lifecycle
 
-## Session Status
+- **Discovery**: probes `/v1/ping` on `127.0.0.1:34567–34576` for workspaces, roles, and the live session count.
+- **Independent sessions**: each tab stores `session_<tabId>` in `chrome.storage.local`. Multiple tabs and browser processes can connect concurrently to the same port.
+- **Release on close**: closing a tab calls the authenticated `POST /v1/session/close` endpoint, revoking that tab's token, releasing its write lock, and persisting the session table. The daemon port stays available for other sessions and later connections.
+- **Page safety**: `active` allows tool calls; `suspended` (the current URL is not the connected site) pauses local tools and resumes when returning; `missing` / `invalid` require reconnecting from the popup.
+- **After updating the extension**: reload it from `edge://extensions` in every running browser profile (including separately launched concurrent browsers), otherwise a service worker may continue running the old bundle.
 
-The browser extension background service classifies the current tab by its session and URL safety:
+## Development
 
-- `active`: The current tab has a complete session and the current URL is safe. Tool calls may continue when the tab is on the connected AI site or the `/bridge` page for the same gateway port.
-- `missing`: The current tab has no stored session. This usually means it has not been connected from VS Code yet, or the session was cleared, so reconnect from VS Code.
-- `invalid`: Storage contains a session, but required fields such as `siteId`, `targetOrigin`, or `targetUrl` are missing. The extension removes the bad session and asks you to reconnect from VS Code.
-- `suspended`: The current tab has a complete session, but the current URL is unsafe or cannot be verified. For example, third-party sign-in pages, arbitrary localhost dev-server pages, and third-party callback pages keep the session but disable local tools until the tab returns to the connected target site.
+```bash
+pnpm exec tsc --noEmit
+pnpm test
+pnpm run build
+```
 
-## Get VS Code Extension
-Search in VS Code Marketplace: `webcode gateway`
+Source lives in `src/`; build output goes to `dist/`. DSH installs it under `%LOCALAPPDATA%/webcode/browser-extensions/bridge` via the install script. Developers can also start a test profile with `--load-extension=<...>/bridge-browser/dist`.
 
----
+## Related documentation
+
+- [DSH-first architecture](../doc/architecture/DSH_FIRST_zh.md) (Chinese)
+- [Project README](../README.md)
+- [Documentation index](../doc/README.md)
+
 ## License
+
 MIT License

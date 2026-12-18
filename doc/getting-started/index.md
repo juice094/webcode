@@ -2,6 +2,8 @@
 
 > This index is available in Chinese only.（本索引仅提供中文版本。）
 
+> 当前主路径是 DSH 本地网关 + 浏览器扩展，请先看 [DSH-first 架构说明](../architecture/DSH_FIRST_zh.md) 与 [根 README](../../README_zh.md)。本目录的浏览器模式/手动桥接/FAQ/构建指南主要记录旧 VS Code 宿主阶段，安装入口以当前根 README 为准。
+
 本目录收录从安装到首次成功对话所需的文档，以及从源码构建的入口。
 
 上级索引 / Parent: [English](../README.md) · [简体中文](../README_zh.md)

@@ -81,39 +81,117 @@ function createGatewayRow(context: SectionContext, gateway: DiscoveredGateway): 
   const row = document.createElement("div");
   row.className = "discovered-item";
 
-  const name = document.createElement("div");
-  name.className = "discovered-name";
-  name.textContent = gateway.workspaceName ?? context.t("discovered_unknown_workspace");
-  const meta = document.createElement("div");
-  meta.className = "discovered-meta";
-  meta.textContent = describeGatewayMeta(context.t, gateway);
-  name.appendChild(meta);
-
-  let workspaceSelect: HTMLSelectElement | null = null;
-  const workspaces = gateway.workspaces ?? [];
-  if (workspaces.length > 1) {
-    workspaceSelect = document.createElement("select");
-    workspaceSelect.className = "discovered-workspace-select";
-    workspaceSelect.setAttribute("aria-label", context.t("discovered_workspace_select_label"));
-    for (const workspace of workspaces) {
-      const option = document.createElement("option");
-      option.value = workspace.workspaceId;
-      option.textContent = workspace.workspaceName;
-      workspaceSelect.appendChild(option);
-    }
-    name.appendChild(workspaceSelect);
+  const header = createGatewayHeader(context, gateway);
+  const workspace = createWorkspaceField(context.t, gateway.workspaces ?? []);
+  const role = createRoleField(context.t, gateway.agentPresets ?? []);
+  const options = document.createElement("div");
+  options.className = "discovered-options";
+  if (workspace || role) {
+    const fields = document.createElement("div");
+    fields.className = "discovered-fields";
+    if (workspace) {fields.appendChild(workspace.field);}
+    if (role) {fields.appendChild(role.field);}
+    options.appendChild(fields);
   }
-
+  if (role) {options.appendChild(role.description);}
   const button = document.createElement("button");
   button.type = "button";
   button.className = "btn discovered-connect";
   renderGatewayButton(context, gateway, button);
-  button.addEventListener("click", () => {
-    void connectGateway(context, gateway, button, workspaceSelect?.value);
-  });
 
-  row.append(name, button);
+  const buttonClick = () => {
+    void connectGateway(context, gateway, button, workspace?.select.value, role?.select.value);
+  };
+  button.addEventListener("click", buttonClick);
+  row.append(header);
+  if (options.childElementCount > 0) {
+    row.append(options);
+  }
+  const actions = document.createElement("div");
+  actions.className = "discovered-actions";
+  actions.append(button);
+  row.append(actions);
   return row;
+}
+
+function createGatewayHeader(context: SectionContext, gateway: DiscoveredGateway): HTMLElement {
+  const header = document.createElement("div");
+  header.className = "discovered-header";
+  const name = document.createElement("div");
+  name.className = "discovered-name";
+  name.textContent = (gateway.workspaces?.length ?? 0) > 0
+    ? context.t("discovered_gateway_title")
+    : (gateway.workspaceName ?? context.t("discovered_unknown_workspace"));
+  const meta = document.createElement("div");
+  meta.className = "discovered-meta";
+  meta.textContent = describeGatewayMeta(context.t, gateway);
+  name.appendChild(meta);
+  header.append(name);
+  return header;
+}
+
+function createWorkspaceField(
+  t: PopupTranslator,
+  workspaces: NonNullable<DiscoveredGateway["workspaces"]>
+): { field: HTMLLabelElement; select: HTMLSelectElement } | null {
+  if (workspaces.length === 0) {return null;}
+  const field = document.createElement("label");
+  field.className = "discovered-field";
+  const label = document.createElement("span");
+  label.className = "discovered-field-label";
+  label.textContent = t("discovered_workspace_select_label");
+  const select = document.createElement("select");
+  select.className = "discovered-workspace-select";
+  select.setAttribute("aria-label", t("discovered_workspace_select_label"));
+  for (const workspace of workspaces) {
+    const option = document.createElement("option");
+    option.value = workspace.workspaceId;
+    option.textContent = workspace.workspaceName;
+    select.appendChild(option);
+  }
+  field.append(label, select);
+  return { field, select };
+}
+
+function createRoleField(
+  t: PopupTranslator,
+  presets: NonNullable<DiscoveredGateway["agentPresets"]>
+): { field: HTMLLabelElement; select: HTMLSelectElement; description: HTMLParagraphElement } | null {
+  if (presets.length === 0) {return null;}
+  const field = document.createElement("label");
+  field.className = "discovered-field";
+  const label = document.createElement("span");
+  label.className = "discovered-field-label";
+  label.textContent = t("discovered_role_select_label");
+  const select = document.createElement("select");
+  select.className = "discovered-workspace-select discovered-role-select";
+  select.setAttribute("aria-label", t("discovered_role_select_label"));
+  const defaultPreset = presets.find(preset => preset.isDefault) ?? presets[0];
+  for (const preset of presets) {
+    const option = document.createElement("option");
+    option.value = preset.id;
+    option.textContent = preset.name === preset.id ? (t(`agent_preset_${preset.id}`) || preset.name) : preset.name;
+    if (preset.description) {option.title = preset.description;}
+    if (preset === defaultPreset) {option.selected = true;}
+    select.appendChild(option);
+  }
+  const description = document.createElement("p");
+  description.className = "discovered-role-description";
+  const updateDescription = () => {
+    const selected = presets.find(preset => preset.id === select.value);
+    const text = selected?.description?.trim() ?? "";
+    select.title = text;
+    description.textContent = text;
+    description.title = text;
+    description.hidden = text === "";
+  };
+  select.addEventListener("change", updateDescription);
+  description.textContent = defaultPreset?.description?.trim() ?? "";
+  description.hidden = description.textContent === "";
+  description.title = description.textContent;
+  select.title = description.textContent;
+  field.append(label, select);
+  return { field, select, description };
 }
 
 /**
@@ -168,7 +246,8 @@ async function connectGateway(
   context: SectionContext,
   gateway: DiscoveredGateway,
   button: HTMLButtonElement,
-  workspaceId?: string
+  workspaceId?: string,
+  agentPreset?: string
 ): Promise<void> {
   if (context.connecting) {
     return;
@@ -178,7 +257,7 @@ async function connectGateway(
   button.textContent = context.t("discovered_connecting");
   setStatus(context, context.t("discovered_connecting"));
 
-  const response = await requestConnect(gateway.port, workspaceId);
+  const response = await requestConnect(gateway.port, workspaceId, agentPreset);
   context.connecting = false;
 
   if (response?.success) {
@@ -191,7 +270,11 @@ async function connectGateway(
   setStatus(context, describeFailure(context, response?.code) ?? response?.error ?? context.t("discovered_failed"));
 }
 
-async function requestConnect(port: number, workspaceId?: string): Promise<RequestConnectResponse | null> {
+async function requestConnect(
+  port: number,
+  workspaceId?: string,
+  agentPreset?: string
+): Promise<RequestConnectResponse | null> {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   const tabId = tabs[0]?.id;
   if (!tabId) {
@@ -202,6 +285,7 @@ async function requestConnect(port: number, workspaceId?: string): Promise<Reque
     port,
     tabId,
     ...(workspaceId ? { workspaceId } : {}),
+    ...(agentPreset ? { agentPreset } : {}),
   });
 }
 
@@ -210,6 +294,7 @@ function describeFailure(context: SectionContext, code: PairingErrorCode | undef
   if (code === "rate-limited") {return context.t("discovered_rate_limited");}
   if (code === "no-workspace") {return context.t("discovered_no_workspace");}
   if (code === "unknown-workspace") {return context.t("discovered_unknown_workspace_error");}
+  if (code === "unknown-agent-preset") {return context.t("discovered_unknown_role_error");}
   if (code === "version-mismatch") {return context.t("discovered_version_mismatch");}
   if (code === "forbidden-origin") {return context.t("discovered_forbidden_origin");}
   return null;

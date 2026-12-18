@@ -93,12 +93,42 @@ function assertWorkspaceDiscovery(ping: Record<string, unknown>): void {
   assertEqual(parsePingResponse(ping, 34567)?.workspaces, undefined, "legacy ping has no workspaces");
   assertEqual(isPairingMessageRequest({ type: "REQUEST_CONNECT", port: 34567, workspaceId: "id-b" }), true, "connect with workspaceId accepted");
   assertEqual(isPairingMessageRequest({ type: "REQUEST_CONNECT", port: 34567, workspaceId: 7 }), false, "non-string workspaceId rejected");
+  assertAgentPresetDiscovery(ping);
+}
+
+function assertAgentPresetDiscovery(ping: Record<string, unknown>): void {
+  const withPresets = parsePingResponse({
+    ...ping,
+    agentPresets: [
+      { id: "standard", name: "标准模式", description: "通用编码 agent", isDefault: true },
+      { id: "review", description: "笔记模式" },
+      { id: "standard", name: "duplicate" },
+      { id: "" }
+    ]
+  }, 34567);
+  assertEqual(withPresets?.agentPresets?.length, 2, "role presets parsed and deduplicated");
+  assertEqual(withPresets?.agentPresets?.[0]?.isDefault, true, "default role flag kept");
+  assertEqual(withPresets?.agentPresets?.[1]?.name, "review", "missing role name falls back to id");
+  assertEqual(parsePingResponse({ ...ping, agentPresets: "nope" }, 34567)?.agentPresets, undefined, "malformed roles ignored");
+  assertEqual(
+    isPairingMessageRequest({ type: "REQUEST_CONNECT", port: 34567, workspaceId: "id-b", agentPreset: "review" }),
+    true,
+    "connect with agentPreset accepted"
+  );
+  assertEqual(
+    isPairingMessageRequest({ type: "REQUEST_CONNECT", port: 34567, agentPreset: 7 }),
+    false,
+    "non-string agentPreset rejected"
+  );
 }
 
 async function assertWorkspaceErrors(): Promise<void> {
   const unknownWs = await readPairingErrorCode(new Response(JSON.stringify({ error: "unknown-workspace" }), { status: 409 }));
   assertEqual(unknownWs, "unknown-workspace", "unknown-workspace code preserved");
   assert(describePairingError("unknown-workspace").length > 0, "unknown-workspace text");
+  const unknownRole = await readPairingErrorCode(new Response(JSON.stringify({ error: "unknown-agent-preset" }), { status: 409 }));
+  assertEqual(unknownRole, "unknown-agent-preset", "unknown-agent-preset code preserved");
+  assert(describePairingError("unknown-agent-preset").length > 0, "unknown-agent-preset text");
 }
 
 void main();

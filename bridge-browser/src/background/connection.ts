@@ -97,6 +97,7 @@ export async function handleHandshake(
     gatewayInstanceId: session.gatewayInstanceId,
     allowedWorkspaceIds: session.allowedWorkspaceIds,
     workspaceName: session.workspaceName,
+    agentPreset: session.agentPreset,
   });
   return { success: true, targetUrl: session.targetUrl };
 }
@@ -115,6 +116,7 @@ interface BindSessionOptions {
   /** Mounted root ids reported by P2+ gateways; absent on older gateways. */
   allowedWorkspaceIds?: string[];
   workspaceName?: string;
+  agentPreset?: string;
 }
 
 export async function bindSession(tabId: number, options: BindSessionOptions) {
@@ -137,6 +139,7 @@ export async function bindSession(tabId: number, options: BindSessionOptions) {
     gatewayInstanceId: options.gatewayInstanceId,
     ...(options.allowedWorkspaceIds ? { allowedWorkspaceIds: options.allowedWorkspaceIds } : {}),
     ...(options.workspaceName ? { workspaceName: options.workspaceName } : {}),
+    ...(options.agentPreset ? { agentPreset: options.agentPreset } : {}),
   };
   await saveSession(tabId, session);
   scheduleSessionExpiryCheck(tabId, lastGatewayActivityAt, options.idleTimeoutMs);
@@ -274,6 +277,8 @@ export type RequestConnectionParams = {
   siteId?: string;
   /** Target workspace root id for a multi-root daemon; omitted = gateway primary root. */
   workspaceId?: string;
+  /** DSH agent preset id chosen as the role; omitted keeps the host default/legacy behavior. */
+  agentPreset?: string;
 };
 
 export type RequestConnectionResult =
@@ -298,6 +303,7 @@ export async function requestBridgeConnection(
         requestOrigin: params.requestOrigin,
         ...(params.siteId ? { siteId: params.siteId } : {}),
         ...(params.workspaceId ? { workspaceId: params.workspaceId } : {}),
+        ...(params.agentPreset ? { agentPreset: params.agentPreset } : {}),
       }),
     });
   } catch {
@@ -348,6 +354,7 @@ export async function requestBridgeConnection(
     bridgeRequestMs: session.bridgeRequestMs,
     allowedWorkspaceIds: session.allowedWorkspaceIds,
     workspaceName: session.workspaceName,
+    agentPreset: session.agentPreset,
   });
 
   return { success: true, targetUrl: session.targetUrl };

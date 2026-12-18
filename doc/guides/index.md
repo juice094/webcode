@@ -2,6 +2,8 @@
 
 > This index is available in Chinese only.（本索引仅提供中文版本。）
 
+> 当前主路径是 DSH 本地网关 + 浏览器扩展（见 [DSH-first 架构说明](../architecture/DSH_FIRST_zh.md)）。本目录的 MCP / Skills / 站点指南以旧 VS Code 宿主 `webcodeGateway.*` 配置为主，机制参考可用，宿主配置入口请先核对当前插件/网关实现。
+
 本目录收录面向使用者的配置与扩展指南，不涉及内部实现细节。
 
 上级索引 / Parent: [English](../README.md) · [简体中文](../README_zh.md)
