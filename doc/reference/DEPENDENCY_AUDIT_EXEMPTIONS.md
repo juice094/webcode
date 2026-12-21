@@ -33,6 +33,7 @@
 | --- | --- | --- |
 | `body-parser` | 构建期/测试期，override 解析到 1.20.8 | override 下限提到 1.20.9，关闭 advisory 1243073 |
 | `zod` | 测试期，override 解析到 3.25.76 | override 与 workspace 声明提到 4.6.7，关闭 advisory 1243066（v3 无补丁版本） |
+| `cross-spawn` | 产物内（经 `@modelcontextprotocol/sdk` 引入），7.0.6 | override 提到 `>=7.1.1 <8.0.0`（解析 7.1.2），关闭 advisory 1250823 / 1251546 / 1251581 |
 
 ## 变更规则
 

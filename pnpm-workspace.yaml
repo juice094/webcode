@@ -26,6 +26,7 @@ overrides:
   diff: ">=8.0.3 <9.0.0"
   '@azure/msal-node': ">=7.1.0 <8.0.0"
   glob: ">=14.0.2 <15.0.0"
+  cross-spawn: ">=7.1.1 <8.0.0"
 
 onlyBuiltDependencies:
   - esbuild
