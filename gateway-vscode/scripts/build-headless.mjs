@@ -11,6 +11,16 @@ const browserRoot = resolve(repoRoot, 'bridge-browser');
 
 const requireFrom = (dir) => createRequire(resolve(dir, 'package.json'));
 
+function resolveBin(requireFromDir, packageName, binName) {
+  const req = requireFrom(requireFromDir);
+  const manifest = JSON.parse(readFileSync(req.resolve(`${packageName}/package.json`), 'utf8'));
+  const binEntry = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.[binName];
+  if (!binEntry) {
+    throw new Error(`Package ${packageName} does not declare bin ${binName}`);
+  }
+  return resolve(dirname(req.resolve(`${packageName}/package.json`)), binEntry);
+}
+
 function runNode(entry, args, cwd) {
   const result = spawnSync(process.execPath, [entry, ...args], {
     cwd,
@@ -31,15 +41,12 @@ if (browserPackage.version !== browserManifest.version) {
   throw new Error(`manifest.json version (${browserManifest.version}) does not match package.json (${browserPackage.version})`);
 }
 
-const sharedRequire = requireFrom(sharedRoot);
-runNode(sharedRequire.resolve('typescript/bin/tsc'), ['-p', resolve(sharedRoot, 'tsconfig.json')], sharedRoot);
+runNode(resolveBin(sharedRoot, 'typescript', 'tsc'), ['-p', resolve(sharedRoot, 'tsconfig.json')], sharedRoot);
 
-const browserRequire = requireFrom(browserRoot);
-runNode(browserRequire.resolve('vite/bin/vite.js'), ['build', '--config', 'vite.main-world.config.ts'], browserRoot);
-runNode(browserRequire.resolve('typescript/bin/tsc'), ['-p', resolve(browserRoot, 'tsconfig.json')], browserRoot);
-runNode(browserRequire.resolve('vite/bin/vite.js'), ['build'], browserRoot);
+runNode(resolveBin(browserRoot, 'vite', 'vite'), ['build', '--config', 'vite.main-world.config.ts'], browserRoot);
+runNode(resolveBin(browserRoot, 'typescript', 'tsc'), ['-p', resolve(browserRoot, 'tsconfig.json')], browserRoot);
+runNode(resolveBin(browserRoot, 'vite', 'vite'), ['build'], browserRoot);
 
 runNode(resolve(packageRoot, 'scripts/copy-browser-extension.mjs'), [], packageRoot);
 
-const gatewayRequire = requireFrom(packageRoot);
-runNode(gatewayRequire.resolve('webpack/bin/webpack.js'), ['--config', 'webpack.headless.config.js'], packageRoot);
+runNode(resolveBin(packageRoot, 'webpack', 'webpack'), ['--config', 'webpack.headless.config.js'], packageRoot);
