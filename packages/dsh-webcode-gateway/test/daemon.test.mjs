@@ -53,7 +53,7 @@ function fakeWorld(initial = {}) {
   const spawn = (spec) => {
     spawns.push(spec)
     const port = Number(spec.env.WEBCODE_PORT)
-    const roots = String(spec.env.WEBCODE_WORKSPACE_ROOTS).split(';')
+    const roots = String(spec.env.WEBCODE_WORKSPACE_ROOTS).split(path.delimiter)
     ports.set(port, {
       workspaceId: computeWorkspaceId(roots[0]),
       workspaces: roots.map(root => ({ workspaceId: computeWorkspaceId(root), workspaceName: path.basename(root) })),
@@ -113,7 +113,7 @@ test('daemon 生命周期：2 根仅 spawn 1 次；指纹不变不重启；根�
 
   await daemon.sync([a, b])
   assert.equal(world.spawns.length, 1, '2 根仅拉起 1 个 headless')
-  assert.equal(world.spawns[0].env.WEBCODE_WORKSPACE_ROOTS, `${a};${b}`)
+  assert.equal(world.spawns[0].env.WEBCODE_WORKSPACE_ROOTS, [a, b].join(path.delimiter))
   assert.equal(world.spawns[0].env.WEBCODE_SESSION_STORE, sessionStorePath)
   assert.equal(world.spawns[0].env.WEBCODE_MOUNT_DEFAULT, 'primary')
   assert.equal(world.spawns[0].cwd, a, 'cwd 取首根')

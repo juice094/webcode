@@ -7,8 +7,9 @@ import { createDshContextProvider, createDshNativeExecutor, createDshToolLister 
 import { computeWorkspaceId } from '../pool.js'
 import { waitForWorkspaceRegistry } from '../index.js'
 
-const ROOT_A = 'C:/ws/alpha'
-const ROOT_B = 'C:/ws/beta'
+const IS_WIN = process.platform === 'win32'
+const ROOT_A = IS_WIN ? 'C:/ws/alpha' : '/ws/alpha'
+const ROOT_B = IS_WIN ? 'C:/ws/beta' : '/ws/beta'
 const PRESETS = [
   { id: 'standard', name: '标准模式', description: '通用编码 agent', order: 1 },
   { id: 'broken', name: '坏预设', broken: 'missing service' },
@@ -29,9 +30,9 @@ test('session options: workspaces come from workspaceRegistry, roles from agentP
   const ctx = fakeCtx({
     registry: {
       list: () => [
-        { id: 'dsh-a', path: 'C:\\ws\\alpha', title: 'Alpha Workspace' },
-        { id: 'dsh-b', path: 'c:/ws/beta', title: 'Beta' },
-        { id: 'dsh-c', path: 'C:/ws/unlicensed', title: 'Unlicensed' },
+        { id: 'dsh-a', path: IS_WIN ? 'C:\\ws\\alpha' : '/ws/alpha/', title: 'Alpha Workspace' },
+        { id: 'dsh-b', path: IS_WIN ? 'c:/ws/beta' : '/ws/beta', title: 'Beta' },
+        { id: 'dsh-c', path: IS_WIN ? 'C:/ws/unlicensed' : '/ws/unlicensed', title: 'Unlicensed' },
       ],
     },
     presets: {
@@ -44,11 +45,11 @@ test('session options: workspaces come from workspaceRegistry, roles from agentP
     { workspaceId: computeWorkspaceId(ROOT_A), workspaceName: 'Alpha Workspace' },
     { workspaceId: computeWorkspaceId(ROOT_B), workspaceName: 'Beta' },
   ])
-  assert.notEqual(computeWorkspaceId('C:\\ws\\alpha'), computeWorkspaceId(ROOT_A))
+  assert.notEqual(computeWorkspaceId(IS_WIN ? 'C:\\ws\\alpha' : '/ws/other'), computeWorkspaceId(ROOT_A))
   assert.deepEqual(options.agentPresets.map(item => item.id), ['standard', 'review'])
   assert.deepEqual(options.agentPresets.map(item => item.isDefault), [true, false])
   assert.equal(options.defaultAgentPreset, 'standard')
-  assert.ok(!JSON.stringify(options).includes('C:/ws'), 'options must not expose absolute host paths')
+  assert.ok(!JSON.stringify(options).includes('/ws/'), 'options must not expose absolute host paths')
 })
 
 test('session options: without a registry the licensed roots are the backwards-compatible fallback', async () => {

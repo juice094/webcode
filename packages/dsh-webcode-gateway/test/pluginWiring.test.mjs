@@ -250,7 +250,7 @@ test('daemon 接线：mode=daemon 下 2 根仅 spawn 1 次，注入分号双根�
     apply(ctx, config)
     await waitFor(() => spawns.length > 0)
     assert.equal(spawns.length, 1, 'daemon 模式 2 根只拉起 1 个子进程')
-    assert.equal(spawns[0].env.WEBCODE_WORKSPACE_ROOTS, `${rootA};${rootB}`)
+    assert.equal(spawns[0].env.WEBCODE_WORKSPACE_ROOTS, [rootA, rootB].join(path.delimiter))
     assert.equal(spawns[0].env.WEBCODE_SESSION_STORE, path.join(dataDir, 'daemon-sessions.json'))
     assert.equal(spawns[0].env.WEBCODE_MOUNT_DEFAULT, 'primary')
     assert.match(spawns[0].env.WEBCODE_PAIRING_BRIDGE, /\/v1\/pairing\/confirm$/)

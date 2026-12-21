@@ -233,7 +233,10 @@ test('sync 去重：同根不同写法只起一个网关', async () => {
   try {
     const world = fakeWorld()
     const { pool } = makePool(dir, world)
-    const status = await pool.sync(['C:/ws/a', 'C:/ws/a/', 'c:/WS/A'])
+    const variants = process.platform === 'win32'
+      ? ['C:/ws/a', 'C:/ws/a/', 'c:/WS/A']
+      : ['/ws/a', '/ws/a/']
+    const status = await pool.sync(variants)
     assert.equal(status.gateways.length, 1)
     assert.equal(world.spawns.length, 1)
     await pool.stop()

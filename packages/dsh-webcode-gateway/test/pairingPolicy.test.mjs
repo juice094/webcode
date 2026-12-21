@@ -17,8 +17,8 @@ test('buildPolicyMap：归一键匹配（win32 大小写/分隔符不敏感）',
     { root: 'C:/ws/alpha', policy: 'reject' },
     { root: 'c:\\ws\\beta\\', policy: 'approve' },
   ], 'win32')
-  assert.equal(policyForRoot(map, 'c:/WS/ALPHA', 'ask'), 'reject')
-  assert.equal(policyForRoot(map, 'C:\\Ws\\Beta', 'ask'), 'approve')
+  assert.equal(policyForRoot(map, 'c:/WS/ALPHA', 'ask', 'win32'), 'reject')
+  assert.equal(policyForRoot(map, 'C:\\Ws\\Beta', 'ask', 'win32'), 'approve')
 })
 
 test('buildPolicyMap：非法项丢弃；未命中 fallback=ask', () => {
