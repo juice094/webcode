@@ -47,6 +47,7 @@ export default typescriptEslint.config(
     {
         ignores: [
             "**/dist/**",
+            "**/dist-headless/**",
             "bridge-browser/preview-dist/**",
             "**/node_modules/**",
             "**/out/**",

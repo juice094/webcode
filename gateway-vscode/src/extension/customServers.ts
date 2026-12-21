@@ -8,7 +8,7 @@ const LEGACY_BUILTIN_SERVER_IDS = new Set(['filesystem', 'command', 'builtin_fil
 
 export function filterCustomServers(
     servers: Record<string, BuiltinServerConfig>,
-    output: vscode.OutputChannel
+    output: Pick<vscode.OutputChannel, 'appendLine'>
 ): Record<string, BuiltinServerConfig> {
     return Object.fromEntries(
         Object.entries(servers).filter(([serverId]) => {

@@ -1,29 +1,12 @@
 import type * as vscode from 'vscode';
 
 import type { GatewayLifecycleOptions, GatewayManager } from '../gateway';
-import type { GatewayConfig } from '../gateway/types';
+import { resolveGatewayStartConfig } from '../gateway/startConfig';
 import type { ConfigStore, PairingUI, SessionStore, WorkspaceProvider } from '../host/types';
 import { t } from '../i18n';
-import { getConfiguredAiSites } from '../platforms';
-import { filterCustomServers, type BuiltinServerConfig } from './customServers';
 import { getErrorMessage } from './errorUtils';
 import type { PersistentLogger } from './persistentLog';
 import { updateGatewayStatusBar } from './statusBar';
-import type { AISiteConfig, ResolvedAiSiteConfig } from './types';
-import { resolveCommandAllowedRoots } from './commandAllowedRoots';
-import { resolveCommandDenyRules } from './commandDenyRules';
-import { resolveCommandAllowRules } from './commandAllowRules';
-import { resolveIdleTimeoutMs, resolveSessionIdleTimeoutMinutes } from '../gateway/idleTimeout';
-import {
-    resolveApprovalTtlSeconds,
-    resolveBridgeCodeTtlSeconds,
-    resolveBridgeRequestMs,
-    resolveBrowserLaunchWaitMs,
-    resolveCommandExecutionMaxMs,
-    resolveCommandExecutionMs,
-    resolveToolCallMs,
-    resolveWriteLockTimeoutMs
-} from '../gateway/timeouts';
 
 export interface GatewayServiceSnapshot {
     currentPort: number | null;
@@ -94,13 +77,18 @@ export function createGatewayServiceController(options: CreateGatewayServiceCont
 
         const config = options.config;
         const portConfig = config.get<number>('port') ?? 34567;
-        const startParams = buildStartParams(config, options);
+        const lastUsedPort = options.sessionStore.getLastPort();
+        const startConfig = resolveGatewayStartConfig(config, {
+            workspaceRoot: options.workspace.getPrimaryWorkspaceRoot() ?? '',
+            output: options.outputChannel
+        });
+        const gatewayConfig = { port: portConfig, preferredPort: lastUsedPort, ...startConfig };
 
         try {
-            const result = await options.manager.start(buildGatewayStartConfig(portConfig, startParams), startOptions);
+            const result = await options.manager.start(gatewayConfig, startOptions);
 
             currentPort = result.port;
-            if (currentPort !== startParams.lastUsedPort) {
+            if (currentPort !== lastUsedPort) {
                 await options.sessionStore.setLastPort(currentPort);
             }
 
@@ -177,121 +165,6 @@ function createDisconnectAllBrowsers(manager: GatewayManager, updateStatus: () =
     };
 }
 
-interface GatewayStartParams {
-    idleTimeoutMs: number;
-    sessionIdleTimeoutMinutes: number;
-    writeLockTimeoutMs: number;
-    commandConfig: CommandExecutionConfig;
-    timeoutConfig: {
-        approvalTtlMs: number;
-        bridgeCodeTtlMs: number;
-        bridgeRequestMs: number;
-        browserLaunchWaitMs: number;
-        commandExecutionMs: number;
-        commandExecutionMaxMs: number;
-        toolCallMs: number;
-    };
-    customServers: ReturnType<typeof filterCustomServers>;
-    skillDirectories: string[];
-    lastUsedPort: number | undefined;
-    aiSites: ReturnType<typeof getConfiguredAiSites>;
-    allowedOrigins: string[];
-}
-
-function buildStartParams(
-    config: ConfigStore,
-    options: CreateGatewayServiceControllerOptions
-): GatewayStartParams {
-    const aiSites = getConfiguredAiSites(config.get<AISiteConfig[]>('aiSites'));
-    return {
-        idleTimeoutMs: resolveIdleTimeoutMs(config.get<number>('idleTimeoutMinutes')),
-        sessionIdleTimeoutMinutes: resolveSessionIdleTimeoutMinutes(config.get<number>('sessionIdleTimeoutMinutes')),
-        writeLockTimeoutMs: resolveWriteLockTimeoutMs(config.get<number>('writeLockTimeoutMs')),
-        commandConfig: getCommandExecutionConfig(config, options),
-        timeoutConfig: {
-            approvalTtlMs: resolveApprovalTtlSeconds(config.get<number>('timeouts.approvalTtlSeconds')) * 1000,
-            bridgeCodeTtlMs: resolveBridgeCodeTtlSeconds(config.get<number>('timeouts.bridgeCodeTtlSeconds')) * 1000,
-            bridgeRequestMs: resolveBridgeRequestMs(config.get<number>('timeouts.bridgeRequestMs')),
-            browserLaunchWaitMs: resolveBrowserLaunchWaitMs(config.get<number>('timeouts.browserLaunchWaitMs')),
-            commandExecutionMs: resolveCommandExecutionMs(config.get<number>('timeouts.commandExecutionMs')),
-            commandExecutionMaxMs: resolveCommandExecutionMaxMs(config.get<number>('timeouts.commandExecutionMaxMs')),
-            toolCallMs: resolveToolCallMs(config.get<number>('timeouts.toolCallMs'))
-        },
-        customServers: filterCustomServers(
-            config.get<Record<string, BuiltinServerConfig>>('servers') ?? {},
-            options.outputChannel
-        ),
-        skillDirectories: config.get<string[]>('skillDirectories') ?? [],
-        lastUsedPort: options.sessionStore.getLastPort(),
-        aiSites,
-        allowedOrigins: buildAllowedOrigins(aiSites)
-    };
-}
-
-function getCommandShellPath(config: ConfigStore): string | undefined {    const configuredCommandShellPath = config.get<string>('commandShell.path')?.trim();
-    return configuredCommandShellPath === '' ? undefined : configuredCommandShellPath;
-}
-
-export interface CommandExecutionConfig {
-    commandAllowedRoots: string[];
-    commandDenyRules: string[];
-    commandAllowRules: string[];
-    commandRequireApproval: boolean;
-    commandShellPath?: string;
-}
-
-function getCommandExecutionConfig(
-    config: ConfigStore,
-    options: CreateGatewayServiceControllerOptions
-): CommandExecutionConfig {
-    const workspaceRoot = options.workspace.getPrimaryWorkspaceRoot() ?? '';
-    return {
-        commandShellPath: getCommandShellPath(config),
-        commandAllowedRoots: resolveCommandAllowedRoots(
-            config.get<string[]>('command.allowedRoots') ?? [],
-            workspaceRoot,
-            options.outputChannel
-        ),
-        commandDenyRules: resolveCommandDenyRules(
-            config.get<string[]>('command.denyRules'),
-            options.outputChannel
-        ),
-        commandAllowRules: resolveCommandAllowRules(
-            config.get<string[]>('command.allowRules'),
-            options.outputChannel
-        ),
-        commandRequireApproval: config.get<boolean>('command.requireApproval') ?? true
-    };
-}
-
-/** Assembles the GatewayConfig for one start from the resolved start params. */
-function buildGatewayStartConfig(portConfig: number, startParams: GatewayStartParams): GatewayConfig {
-    return {
-        port: portConfig,
-        idleTimeoutMs: startParams.idleTimeoutMs,
-        preferredPort: startParams.lastUsedPort,
-        mcpServers: startParams.customServers,
-        allowedOrigins: startParams.allowedOrigins,
-        aiSites: startParams.aiSites,
-        skillDirectories: startParams.skillDirectories,
-        sessionIdleTimeoutMinutes: startParams.sessionIdleTimeoutMinutes,
-        writeLockTimeoutMs: startParams.writeLockTimeoutMs,
-        ...startParams.commandConfig,
-        ...startParams.timeoutConfig
-    };
-}
-
 function hasWorkspaceFolder(workspace: WorkspaceProvider): boolean {
     return workspace.getWorkspaceRoots().length > 0;
 }
-
-function buildAllowedOrigins(aiSites: ResolvedAiSiteConfig[]): string[] {
-    return aiSites.map(site => {
-        try {
-            return new URL(site.address).origin;
-        } catch {
-            return '';
-        }
-    }).filter(origin => origin !== '');
-}
-

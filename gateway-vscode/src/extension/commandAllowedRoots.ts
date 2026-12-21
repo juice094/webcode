@@ -6,7 +6,7 @@ import type * as vscode from 'vscode';
 export function resolveCommandAllowedRoots(
     configuredRoots: string[],
     workspaceRoot: string,
-    outputChannel: vscode.OutputChannel
+    outputChannel: Pick<vscode.OutputChannel, 'appendLine'>
 ): string[] {
     const normalizedWorkspace = normalizeRoot(workspaceRoot);
     const roots = new Set<string>();

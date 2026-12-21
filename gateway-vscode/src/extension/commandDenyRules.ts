@@ -13,7 +13,7 @@ export const SHORT_DENY_RULE_LENGTH = 4;
  */
 export function resolveCommandDenyRules(
     raw: unknown,
-    outputChannel: vscode.OutputChannel
+    outputChannel: Pick<vscode.OutputChannel, 'appendLine'>
 ): string[] {
     if (!Array.isArray(raw)) {
         return [];

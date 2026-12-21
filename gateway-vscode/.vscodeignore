@@ -1,6 +1,7 @@
 .vscode/**
 .vscode-test/**
 out/**
+dist-headless/**
 node_modules/**
 src/**
 scripts/**

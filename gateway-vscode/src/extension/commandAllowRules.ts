@@ -13,7 +13,7 @@ export const SHORT_ALLOW_RULE_LENGTH = 4;
  */
 export function resolveCommandAllowRules(
     raw: unknown,
-    outputChannel: vscode.OutputChannel
+    outputChannel: Pick<vscode.OutputChannel, 'appendLine'>
 ): string[] {
     if (!Array.isArray(raw)) {
         return [];

@@ -11,7 +11,8 @@
  *                                   其他平台用 ':'；第一个为主根（决定 workspaceId）
  *   WEBCODE_CONFIG                  JSON 配置文件路径（嵌套对象，键与
  *                                   webcodeGateway 配置节相对键一致，如
- *                                   { "compression": { "toolResult": "smart" } }）
+ *                                   { "compression": { "toolResult": "smart" },
+ *                                     "command": { "requireApproval": true } }）
  *   WEBCODE_SESSION_STORE           会话表 JSON 文件路径，
  *                                   默认 <主根>/.webcode/bridge-sessions.json，
  *                                   无工作区时 ~/.webcode/bridge-sessions.json
@@ -42,15 +43,23 @@ import { mkdir, writeFile } from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { homedir } from 'os';
 import { dirname, isAbsolute, join } from 'path';
+import { BRIDGE_PROTOCOL_VERSION } from '@webcode/shared';
 
 import { GatewayManager } from './gateway';
 import { createWorkspaceId } from './gateway/bridgeRoute';
+import { resolveHeadlessPreferredPort } from './gateway/portListener';
 import { parseSessionOptionCatalog } from './gateway/sessionOptions';
+import { resolveGatewayStartConfig } from './gateway/startConfig';
 import { createGatewayEventStream } from './gateway/eventStream';
 import type { GatewayConfig } from './gateway/types';
-import { createDshHostServices, createDshPairingUI, PAIRING_BRIDGE_DEFAULTS, type LogSink, type PairingBridgeOptions, type PairingPolicy } from './host/dshHost';
+import { createDshConfigStore, createDshHostServices, createDshPairingUI, createDshWorkspaceProvider, PAIRING_BRIDGE_DEFAULTS, type LogSink, type PairingBridgeOptions, type PairingPolicy } from './host/dshHost';
 import { createWorkspaceSessionStore, type MementoLike } from './extension/sessionToken';
-import { getConfiguredAiSites, type AISiteConfig } from './platforms';
+import {
+    activatePreparedBrowserExtension,
+    BROWSER_EXTENSION_BUILD_FILE,
+    prepareBrowserExtensionInstall,
+    resolveBrowserExtensionRoot
+} from './extension/browserExtensionInstall';
 
 const env = process.env;
 
@@ -104,27 +113,28 @@ const pairingBridge: PairingBridgeOptions | undefined = env.WEBCODE_PAIRING_BRID
     }
     : undefined;
 const port = numberFrom(env.WEBCODE_PORT, 34567);
-const idleTimeoutMinutes = numberFrom(env.WEBCODE_IDLE_TIMEOUT_MINUTES, 30);
-const commandShellPath = env.WEBCODE_COMMAND_SHELL;
+const configStore = createDshConfigStore(configValues);
+const sharedConfig = resolveGatewayStartConfig(configStore, {
+    workspaceRoot: primaryRoot ?? process.cwd(),
+    output: { appendLine: sink }
+});
+const idleTimeoutMs = env.WEBCODE_IDLE_TIMEOUT_MINUTES
+    ? numberFrom(env.WEBCODE_IDLE_TIMEOUT_MINUTES, 30) * 60_000
+    : sharedConfig.idleTimeoutMs;
+const envShellPath = env.WEBCODE_COMMAND_SHELL?.trim();
+const commandShellPath = envShellPath === undefined || envShellPath === ''
+    ? sharedConfig.commandShellPath
+    : envShellPath;
 const sessionOptions = parseSessionOptionCatalog(env.WEBCODE_SESSION_OPTIONS);
+const sessionControlToken = env.WEBCODE_SESSION_CONTROL_TOKEN?.trim() ?? '';
 
 // S4 事件流：桥端点/令牌/ spool 目录都由 dsh 插件注入；全空 = 完全静默（可回滚）。
 const eventSinkUrl = env.WEBCODE_EVENT_SINK?.trim() ?? '';
 const eventSinkToken = env.WEBCODE_EVENT_SINK_TOKEN?.trim() ?? '';
 const eventSpoolDir = env.WEBCODE_EVENT_SPOOL_DIR?.trim() ?? '';
 
-// 站点注册表与 CORS 白名单：与 extension/serviceController 同一条路径——
-// 配置为空时回退到内置平台注册表（gateway 本身不做这个回退，
-// config.aiSites 缺省即空表，配对会全部 unknown-site）。
-const aiSites = getConfiguredAiSites(configValues.aiSites as AISiteConfig[] | undefined);
-const siteOrigins = aiSites.map((site) => {
-    try {
-        return new URL(site.address).origin;
-    } catch {
-        return '';
-    }
-}).filter(origin => origin !== '');
-const allowedOrigins = [...siteOrigins, ...listFrom(env.WEBCODE_ALLOWED_ORIGINS, ',')];
+// CORS 白名单：站点来源与 extension/serviceController 同一套装配结果，叠加 env 额外项。
+const allowedOrigins = [...sharedConfig.allowedOrigins, ...listFrom(env.WEBCODE_ALLOWED_ORIGINS, ',')];
 
 // ── 会话持久化：JSON 文件版 MementoLike + 官方 createWorkspaceSessionStore。
 // key 形状 webcode.bridgeSessions.<workspaceId> / mcp.lastPort 与 VS Code 版一致。
@@ -164,6 +174,10 @@ function createJsonFileMemento(filePath: string): MementoLike {
 }
 
 async function main(): Promise<void> {
+    // 编译产物在 out/，包根是其上一级；先尽力部署内置浏览器扩展，不阻断网关启动。
+    const extensionPath = join(__dirname, '..');
+    await installBundledBrowserExtension(extensionPath, sink);
+
     const memento = createJsonFileMemento(storePath);
     const workspaceId = createWorkspaceId(primaryRoot);
     const sessionStore = createWorkspaceSessionStore({ memento, workspaceId });
@@ -200,8 +214,6 @@ async function main(): Promise<void> {
     const pairing = createDshPairingUI(pairingPolicy, sink, pairingBridge);
     const logger = { info: sink, warn: sink, error: sink };
 
-    // extensionPath 供 SkillManager 扫描 skills/：编译产物在 out/，包根是其上一级。
-    const extensionPath = join(__dirname, '..');
     const packageJson = JSON.parse(
         readFileSync(join(extensionPath, 'package.json'), 'utf8')
     ) as { version?: string };
@@ -209,6 +221,11 @@ async function main(): Promise<void> {
 
     const manager = new GatewayManager(logger, extensionPath, versionSource, {
         host,
+        sessionControlToken,
+        applySessionState: state => {
+            host.workspace = createDshWorkspaceProvider(state.roots);
+            host.sessionOptions = state.sessionOptions;
+        },
         gatewayInstanceId,
         eventStream,
         onAutoStop: (idleTimeoutMs) => {
@@ -222,13 +239,14 @@ async function main(): Promise<void> {
 
     const config: GatewayConfig = {
         port,
-        idleTimeoutMs: idleTimeoutMinutes * 60_000,
-        preferredPort: typeof lastPort === 'number' ? lastPort : undefined,
-        mcpServers: {},
+        ...sharedConfig,
+        idleTimeoutMs,
+        preferredPort: resolveHeadlessPreferredPort(
+            env.WEBCODE_PORT,
+            typeof lastPort === 'number' ? lastPort : undefined
+        ),
         allowedOrigins,
-        aiSites,
         commandShellPath,
-        commandRequireApproval: true,
         mountDefault: env.WEBCODE_MOUNT_DEFAULT === 'all' ? 'all' : 'primary'
     };
 
@@ -252,6 +270,47 @@ async function main(): Promise<void> {
     };
     process.on('SIGINT', () => shutdown('SIGINT'));
     process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+/**
+ * Headless hosts have no VS Code activation hook to stage the bundled browser
+ * extension. Activate it into the shared per-user directory at startup so a
+ * clean DSH install has a valid unpacked extension path out of the box.
+ */
+async function installBundledBrowserExtension(extensionPath: string, log: LogSink): Promise<void> {
+    const candidates = [
+        join(extensionPath, 'browser-extension'),
+        join(extensionPath, '..', 'bridge-browser', 'dist'),
+        join(extensionPath, '..', '..', 'bridge-browser', 'dist')
+    ];
+    const sourceDir = candidates.find(candidate =>
+        existsSync(join(candidate, 'manifest.json')) &&
+        existsSync(join(candidate, BROWSER_EXTENSION_BUILD_FILE))
+    );
+    if (!sourceDir) {
+        log('ℹ️ 未找到已构建的浏览器扩展产物（含 bridge-build.json），跳过本地扩展部署。');
+        return;
+    }
+    try {
+        const rootDir = resolveBrowserExtensionRoot();
+        const prepared = await prepareBrowserExtensionInstall({ sourceDir, rootDir });
+        if (prepared.status === 'newer-installed') {
+            log(`🧩 浏览器扩展 ${prepared.installedBuild.extensionVersion} 已在 ${rootDir} 就绪（保留较新版本）。`);
+            return;
+        }
+        if (prepared.build.bridgeProtocolVersion !== BRIDGE_PROTOCOL_VERSION) {
+            log(`⚠️ 浏览器扩展协议版本 ${prepared.build.bridgeProtocolVersion} 与网关 ${BRIDGE_PROTOCOL_VERSION} 不一致，跳过激活。`);
+            return;
+        }
+        const activated = prepared.status === 'staged'
+            ? await activatePreparedBrowserExtension({ rootDir }, prepared.build)
+            : prepared;
+        if (activated.status === 'ready') {
+            log(`🧩 浏览器扩展已就绪：${activated.extensionPath}`);
+        }
+    } catch (error: unknown) {
+        log(`⚠️ 浏览器扩展本地部署失败（不影响网关运行）：${error instanceof Error ? error.message : String(error)}`);
+    }
 }
 
 main().catch((error: unknown) => {
