@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import {
+    formatMountedWorkspaceRoots,
     normalizeWorkspaceRootKey,
     resolveWorkspaceRelativeDirectory,
     resolveWorkspaceRelativePath,
@@ -56,13 +57,33 @@ suite('Multi-root workspace path resolution', () => {
         await withMultiRootWorkspace(async ({ parent, gatewayRoot, serverRoot }) => {
             await assert.rejects(
                 resolveWorkspaceRelativePath([gatewayRoot, serverRoot], '../../outside.txt', { forWrite: true }),
-                /path must stay inside the workspace/
+                /path must stay inside the workspace.*Mounted workspace roots: micro-gateway \(primary\), micro-server/
             );
-            const escaped = parent.split(path.sep).join('/') + '/../outside.txt';
+            const outsideAbsolute = path.join(parent, 'outside.txt').replace(/\\/g, '/');
             await assert.rejects(
-                resolveWorkspaceRelativePath([gatewayRoot, serverRoot], escaped),
-                /path must be workspace-relative; absolute paths are not allowed/
+                resolveWorkspaceRelativePath([gatewayRoot, serverRoot], outsideAbsolute),
+                assertOutsideAbsoluteError(parent)
             );
+        });
+    });
+
+    test('accepts absolute and home-style paths inside mounted roots', async () => {
+        await withMultiRootWorkspace(async ({ gatewayRoot, serverRoot }) => {
+            await fs.writeFile(path.join(serverRoot, 'pom.xml'), '<project/>\n', 'utf8');
+            const absoluteArg = path.join(serverRoot, 'pom.xml').replace(/\\/g, '/');
+            const resolved = await resolveWorkspaceRelativePath([gatewayRoot, serverRoot], absoluteArg);
+            assert.strictEqual(resolved.absolutePath, path.join(serverRoot, 'pom.xml'));
+            assert.strictEqual(resolved.relativePath, 'pom.xml');
+        });
+    });
+
+    test('explains missing paths with the mounted root summary', async () => {
+        await withMultiRootWorkspace(async ({ gatewayRoot, serverRoot }) => {
+            await assert.rejects(
+                resolveWorkspaceRelativeDirectory([gatewayRoot, serverRoot], 'packages'),
+                assertMissingPackagesError(gatewayRoot)
+            );
+            assert.strictEqual(formatMountedWorkspaceRoots([]), '(none)');
         });
     });
 
@@ -167,6 +188,24 @@ suite('Write lock root resolution', () => {
         });
     });
 });
+
+function assertOutsideAbsoluteError(hostParent: string): (error: unknown) => boolean {
+    return (error: unknown) => {
+        assert.match((error as Error).message, /outside every mounted root/);
+        assert.ok(!(error as Error).message.includes(hostParent), 'must not leak host paths');
+        return true;
+    };
+}
+
+function assertMissingPackagesError(hostRoot: string): (error: unknown) => boolean {
+    return (error: unknown) => {
+        const message = (error as Error).message;
+        assert.match(message, /existing workspace path/);
+        assert.match(message, /micro-gateway \(primary\), micro-server/);
+        assert.ok(!message.includes(hostRoot), 'must not leak host paths');
+        return true;
+    };
+}
 
 async function withMultiRootWorkspace(callback: (layout: MultiRootLayout) => Promise<void>): Promise<void> {
     const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'multi-root-'));

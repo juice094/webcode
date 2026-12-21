@@ -102,7 +102,7 @@ suite('Write File Tool', () => {
 
                 await assert.rejects(
                     result,
-                    /workspace-relative; absolute paths are not allowed/
+                    /outside every mounted root/
                 );
                 await assert.rejects(
                     fs.stat(outsideFile),

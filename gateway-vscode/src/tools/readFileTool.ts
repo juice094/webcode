@@ -191,6 +191,7 @@ export async function readBuiltinSkillVirtualContent(
 function formatReadFileToolResult(result: ReadFileResult): ToolResult {
     return {
         content: [{ type: 'text', text: result.text }],
+        success: true,
         ...(result.metadata === undefined ? {} : { structuredContent: result.metadata })
     };
 }

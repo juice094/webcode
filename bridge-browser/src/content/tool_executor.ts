@@ -18,6 +18,7 @@ import { grantCommandApproval, preflightCommand } from "./command_preflight";
 import { rulesMetaStorageKey, rulesStorageKey, withRuleTimestamps } from "../approved_rules";
 import type { ToolActivityStatus } from "./tool_activity";
 import { type ToolRequestIdentity, type ToolRequestRegistry } from "./tool_request_registry";
+import { buildQuietSuccessSummary } from "../modules/result_format";
 
 interface ToolExecutorOptions {
   getSelectors: () => SiteSelectors | null;
@@ -38,6 +39,7 @@ interface ToolExecutionResponse {
   success: boolean;
   error?: string;
   data?: unknown;
+  systemUpdate?: string;
 }
 
 interface QueuedApprovalRequest {
@@ -282,12 +284,19 @@ export class ToolExecutor {
             if (result.success) {
               this.options.onActivityStatusChange(request.identity, "succeeded");
               Logger.log(`${t("exec_success")}: ${request.payload.name}`, "success");
+              if (result.systemUpdate) {
+                this.options.requestRegistry.queueSystemUpdate(result.systemUpdate);
+              }
               const output = formatSuccessfulResult(request.payload.name, result.data);
+              const quietSummary = output.attachments.length === 0
+                ? buildQuietSuccessSummary(request.payload.name, request.payload.arguments)
+                : undefined;
               this.options.requestRegistry.saveToolResult(
                 request.identity.requestKey,
                 output.text,
                 {
                   attachments: output.attachments,
+                  quietSummary,
                   toolName: request.payload.name,
                 }
               );
@@ -408,6 +417,7 @@ function normalizeToolResponse(response: unknown): ToolExecutionResponse {
     success: response.success === true,
     error: typeof response.error === "string" ? response.error : undefined,
     data: response.data,
+    systemUpdate: typeof response.systemUpdate === "string" ? response.systemUpdate : undefined,
   };
 }
 

@@ -258,7 +258,7 @@ function getToolPayload(
 
 function parseSuccessfulGatewayResponse(result: unknown) {
   const toolResult = parseGatewayToolResult(result);
-  if (isRecord(result) && result.isError === true) {
+  if (isRecord(result) && (result.success === false || result.isError === true)) {
     return {
       success: false,
       error: toolResult.text || "Tool execution failed.",
@@ -270,7 +270,10 @@ function parseSuccessfulGatewayResponse(result: unknown) {
       error: toolResult.attachmentError,
     };
   }
-  return { success: true, data: formatGatewayToolResultData(toolResult) };
+  const systemUpdate = isRecord(result) && typeof result.systemUpdate === "string" && result.systemUpdate.trim() !== ""
+    ? result.systemUpdate
+    : undefined;
+  return { success: true, data: formatGatewayToolResultData(toolResult), ...(systemUpdate ? { systemUpdate } : {}) };
 }
 
 async function readGatewayError(response: Response): Promise<string> {

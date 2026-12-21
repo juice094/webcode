@@ -110,7 +110,8 @@ export function createAttachmentResult(details: {
                     }
                 }
             }
-        ]
+        ],
+        success: true
     };
 }
 

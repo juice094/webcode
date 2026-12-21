@@ -3,6 +3,7 @@ import type { TerminalSessionManager } from '../terminalSessionManager';
 import type { CommandRiskAssessment } from '../servers/commandRisk';
 import type { ConfigStore, Logger } from '../host/types';
 import type { CapabilityHost } from '../host/capabilityHost';
+import type { SessionOptionCatalog } from '../gateway/sessionOptions';
 
 export type ToolContent = {
     type: string;
@@ -63,6 +64,10 @@ export type ToolExecutionContext = {
     getToolDefinition: (name: string) => ToolDefinition | null;
     /** 宿主能力面（全挂载根规则/技能）；缺省走本地实现。 */
     capabilities?: CapabilityHost;
+    /** DSH 会话选项目录；仅用于初始化系统提示的展示章节，不改变本会话的挂载权限。 */
+    sessionOptions?: SessionOptionCatalog;
+    /** 当前浏览器会话 token（用于按会话记录已注入的系统提示 section 版本）。 */
+    sessionToken?: string;
 };
 
 export type ToolDefinitionContext = {

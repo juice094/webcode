@@ -306,16 +306,19 @@ suite('Read File Tool', () => {
         }
     });
 
-    test('rejects absolute command directories', async () => {
+    test('accepts absolute command directories inside the workspace and rejects outside ones', async () => {
         const tempDir = await createTempDir();
         try {
             const commandDir = path.join(tempDir, 'packages', 'sample');
             await fs.mkdir(commandDir, { recursive: true });
             const absoluteCommandDir = commandDir.replace(/\\/g, '/');
 
+            const resolved = await resolveWorkspaceRelativeDirectory(tempDir, absoluteCommandDir);
+            assert.strictEqual(resolved.absolutePath, await fs.realpath(commandDir));
+
             await assert.rejects(
-                resolveWorkspaceRelativeDirectory(tempDir, absoluteCommandDir),
-                /workspace-relative; absolute paths are not allowed/
+                resolveWorkspaceRelativeDirectory(tempDir, path.dirname(tempDir).replace(/\\/g, '/')),
+                /outside every mounted root/
             );
         } finally {
             await removeTempDir(tempDir);

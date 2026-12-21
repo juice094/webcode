@@ -4,7 +4,8 @@ export function textResult(text: string, isError = false): ToolResult {
     return {
         content: [{ type: 'text', text }],
         structuredContent: { content: text },
-        isError
+        isError,
+        success: !isError
     };
 }
 

@@ -171,10 +171,12 @@ function formatReadFilesResult(results: readonly ReadFilesItem[]): ToolResult {
     const okCount = results.filter(item => item.ok).length;
     const header = `[read_files] ${okCount}/${results.length} file(s) read successfully.`;
     const text = [header, ...results.map(formatReadFilesItemText)].join('\n\n');
+    const isError = results.length > 0 && okCount === 0;
     return {
         content: [{ type: 'text', text }],
         structuredContent: { results: results.map(item => ({ ...item })) },
-        isError: results.length > 0 && okCount === 0
+        isError,
+        success: !isError
     };
 }
 

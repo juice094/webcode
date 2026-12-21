@@ -3,6 +3,7 @@ import { errorResult, textResult } from './result';
 import { atomicWriteFile } from './filesystemUtils';
 import { WORKSPACE_FILE_PATH_DESCRIPTION, getContextWorkspaceRoots, resolveWorkspaceRelativePath } from './workspacePath';
 import { assessSensitiveFileRisk, getSensitiveFileApprovalError } from '../servers/sensitivePathPolicy';
+import { QUIET_INPUT_PROPERTY } from './quiet';
 
 export const writeFileTool: LocalTool = {
     serverId: 'internal',
@@ -18,7 +19,8 @@ export const writeFileTool: LocalTool = {
                 content: {
                     type: 'string',
                     description: 'Complete file content to write. Do not include read_file line number prefixes as file content.'
-                }
+                },
+                quiet: QUIET_INPUT_PROPERTY
             },
             required: ['path', 'content']
         },

@@ -21,6 +21,7 @@ import {
 import { buildExecuteCommandTimeoutSchema } from './executeCommandTimeout';
 import { killProcessTree } from '../servers/processTree';
 import { getAbortReasonText } from './abortUtils';
+import { QUIET_INPUT_PROPERTY } from './quiet';
 
 export const executeCommandTool: LocalTool = {
     serverId: 'internal',
@@ -39,7 +40,8 @@ export const executeCommandTool: LocalTool = {
                     maximum: MAX_COMMAND_EXECUTION_MS,
                     description: `Timeout in milliseconds. Default: ${DEFAULT_COMMAND_EXECUTION_MS}.`,
                     default: DEFAULT_COMMAND_EXECUTION_MS
-                }
+                },
+                quiet: QUIET_INPUT_PROPERTY
             },
             required: ['command']
         }
@@ -84,12 +86,16 @@ export const executeCommandTool: LocalTool = {
                 timeout,
                 signal
             );
-            const isError = result.exitCode !== 0;
+            // Success is declared by the tool: exit 0 alone is not enough when
+            // the process was interrupted by a signal or timed out.
+            const success = isCommandResultSuccessful(result);
+            const isError = !success;
             const stdout = result.stdout.trim();
             const stderr = result.stderr.trim();
             const status = isError ? 'error' : (stderr ? 'completed_with_stderr' : 'success');
 
             return jsonResult({
+                success,
                 summary: summarizeCommandResult({
                     stdout,
                     stderr,
@@ -127,6 +133,14 @@ type ResolvedExecuteCommandRequest = {
     execution: BackgroundShellExecutionPlan;
     risk: ToolRiskPreflight;
 };
+
+function isCommandResultSuccessful(result: {
+    exitCode: number;
+    signal: NodeJS.Signals | null;
+    timedOut: boolean;
+}): boolean {
+    return result.exitCode === 0 && result.signal === null && !result.timedOut;
+}
 
 async function resolveExecuteCommandRequest(
     args: Record<string, unknown>,
@@ -353,4 +367,3 @@ function getCachedExecuteCommandDefinition(
     definitionCache.set(key, definition);
     return definition;
 }
-

@@ -8,6 +8,7 @@ import {
 } from './filesystemUtils';
 import { WORKSPACE_FILE_PATH_DESCRIPTION, getContextWorkspaceRoots, resolveWorkspaceRelativePath } from './workspacePath';
 import { assessSensitiveFileRisk, getSensitiveFileApprovalError } from '../servers/sensitivePathPolicy';
+import { QUIET_INPUT_PROPERTY } from './quiet';
 
 type FileEdit = {
     oldText: string;
@@ -72,7 +73,8 @@ export const editFileTool: LocalTool = {
                             },
                             description: 'Sequential exact replacement operations.'
                         },
-                        dryRun: { type: 'boolean', description: 'If true, return the diff without writing the file.', default: false }
+                        dryRun: { type: 'boolean', description: 'If true, return the diff without writing the file.', default: false },
+                        quiet: QUIET_INPUT_PROPERTY
                     },
                     required: ['path', 'edits']
                 },
@@ -86,7 +88,8 @@ export const editFileTool: LocalTool = {
                             description: 'Unified diff patch for this file. Include @@ hunks with context, removed (-), and added (+) lines. ' +
                                 'Do not include read_file line number prefixes as patch content.'
                         },
-                        dryRun: { type: 'boolean', description: 'If true, return the diff without writing the file.', default: false }
+                        dryRun: { type: 'boolean', description: 'If true, return the diff without writing the file.', default: false },
+                        quiet: QUIET_INPUT_PROPERTY
                     },
                     required: ['path', 'patch']
                 }

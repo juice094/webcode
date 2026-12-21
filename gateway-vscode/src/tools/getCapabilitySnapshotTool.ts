@@ -3,6 +3,7 @@ import type { SkillSummary } from '../skillManager';
 import type { LocalTool, ToolDefinition } from './types';
 import { textResult } from './result';
 import { isWorkspaceRequiredTool } from '../host/capabilityHost';
+import { formatWorkspaceCatalogMarkdown } from '../gateway/sessionOptions';
 
 type ToolGroup = {
     server: string;
@@ -31,7 +32,9 @@ export const getCapabilitySnapshotTool: LocalTool = {
         const groups = filterGroupsForRoots(context.listTools() as ToolGroup[], roots);
         const skills = await context.skillManager.listSkills(context.skillDirectories);
         const workspaceSection = formatMountedWorkspaceRoots(roots, context.workspaceRoot);
-        return textResult(`${workspaceSection}\n\n${formatCapabilitySnapshot(groups, skills)}`);
+        const workspaceCatalog = formatWorkspaceCatalogMarkdown(context.sessionOptions);
+        return textResult(`${workspaceSection}\n\n${formatCapabilitySnapshot(groups, skills)}`
+            + (workspaceCatalog ? `\n\n${workspaceCatalog}` : ''));
     }
 };
 

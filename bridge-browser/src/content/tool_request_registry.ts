@@ -53,6 +53,7 @@ type BufferedResult =
     content: string;
     isError: boolean;
     kind: "tool";
+    quietSummary?: string;
     systemNote?: string;
     toolName: string;
   };
@@ -60,6 +61,7 @@ type BufferedResult =
 interface SaveToolResultOptions {
   attachments?: readonly ToolResultAttachment[];
   isError?: boolean;
+  quietSummary?: string;
   toolName: string;
 }
 
@@ -111,6 +113,8 @@ export class ToolRequestRegistry {
 
   /** Reminder waiting to be attached to the last result of the next flushed batch. */
   private pendingSystemNote: string | undefined;
+  /** Incremental system-prompt updates waiting for the next tool-result batch. */
+  private readonly pendingSystemUpdates: string[] = [];
 
   /**
    * 创建一个由调用方控制生命周期的工具调用轮次收集器。
@@ -195,8 +199,17 @@ export class ToolRequestRegistry {
       content,
       isError: options.isError === true,
       kind: "tool",
+      quietSummary: options.quietSummary,
       toolName: options.toolName,
     });
+  }
+
+  /** Attach an incremental system-prompt update to the last tool result of the next flush. */
+  public queueSystemUpdate(note: string): void {
+    const trimmed = note.trim();
+    if (trimmed !== "") {
+      this.pendingSystemUpdates.push(trimmed);
+    }
   }
 
   /**
@@ -263,13 +276,15 @@ export class ToolRequestRegistry {
       }
     });
 
-    if (this.pendingSystemNote && lastToolOutput) {
+    const pendingNotes = [...(this.pendingSystemNote ? [this.pendingSystemNote] : []), ...this.pendingSystemUpdates];
+    if (pendingNotes.length > 0 && lastToolOutput) {
       const noted = this.formatBufferedResult({
         ...lastToolOutput.bufferedResult,
-        systemNote: this.pendingSystemNote,
+        systemNote: pendingNotes.join("\n\n"),
       });
       orderedResults[lastToolOutput.outputIndex] = noted;
       this.pendingSystemNote = undefined;
+      this.pendingSystemUpdates.length = 0;
     }
 
     return {
@@ -312,7 +327,12 @@ export class ToolRequestRegistry {
     }
 
     const parts = [
-      formatToolResultOutcome(bufferedResult.toolName, bufferedResult.content, bufferedResult.isError),
+      formatToolResultOutcome(
+        bufferedResult.toolName,
+        bufferedResult.content,
+        bufferedResult.isError,
+        bufferedResult.attachments.length > 0 ? undefined : bufferedResult.quietSummary
+      ),
     ];
     if (bufferedResult.systemNote) {
       // 周期性协议提醒保持模型可见：不再塞进 JSON 字段，作为独立段落跟在结果后面，

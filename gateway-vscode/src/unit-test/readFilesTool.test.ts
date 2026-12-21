@@ -54,7 +54,7 @@ suite('read_files batch tool', () => {
             assert.strictEqual(batch.items[2].ok, false);
             assert.ok(batch.items[2].error, 'missing file must carry an error');
             assert.strictEqual(batch.items[3].ok, false);
-            assert.match(batch.items[3].error ?? '', /workspace-relative/, 'absolute path rejected with the read_file semantics');
+            assert.match(batch.items[3].error ?? '', /outside every mounted root/, 'outside absolute path rejected with the read_file semantics');
             assert.strictEqual(batch.isError, false, 'partial success must not mark the batch as failed');
             assert.match(batch.text, /2\/4 file\(s\) read successfully/, 'header counts the successes');
         } finally {
