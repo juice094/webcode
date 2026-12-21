@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,8 +24,7 @@ function run(command, args) {
 // tsc are available even when pnpm prepares a git-hosted install of this repo.
 if (existsSync(resolve(repoRoot, '.git'))) {
   const require = createRequire(import.meta.url);
-  const huskyManifest = require.resolve('husky/package.json');
-  const huskyBin = join(dirname(huskyManifest), JSON.parse(readFileSync(huskyManifest, 'utf8')).bin.husky);
+  const huskyBin = join(dirname(require.resolve('husky')), 'bin.js');
   run(process.execPath, [huskyBin]);
 }
 
