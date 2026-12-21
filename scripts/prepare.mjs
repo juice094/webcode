@@ -1,0 +1,31 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+function run(command, args) {
+  const result = spawnSync(command, args, {
+    cwd: repoRoot,
+    shell: process.platform === 'win32',
+    stdio: 'inherit'
+  });
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(`${command} ${args.join(' ')} failed with exit code ${result.status}`);
+  }
+}
+
+// Root `prepare` runs after pnpm links every workspace dependency, so vite and
+// tsc are available even when pnpm prepares a git-hosted install of this repo.
+if (existsSync(resolve(repoRoot, '.git'))) {
+  run('husky', []);
+}
+
+const standaloneEntry = resolve(repoRoot, 'gateway-vscode', 'dist-headless', 'headless.js');
+if (!existsSync(standaloneEntry)) {
+  run('pnpm', ['--filter', 'gateway-vscode', 'run', 'build:headless']);
+}

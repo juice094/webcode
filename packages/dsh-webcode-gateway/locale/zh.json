@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "webcode 网页 AI 本地工作区桥",
+    "description": "把网页 AI 接入本地工作区：自动拉起本地网关并部署浏览器扩展。安装后请按三步启用：1) 打开浏览器扩展管理页（Edge 地址栏输入 edge://extensions，Chrome 输入 chrome://extensions），开启右上角「开发人员模式」；2) 点击「加载解压缩的扩展」，选择本机目录 %LOCALAPPDATA%\\webcode\\browser-extensions\\bridge（macOS 为 ~/Library/Application Support/webcode/browser-extensions/bridge，Linux 为 ~/.local/share/webcode/browser-extensions/bridge；确切路径见 dsh web 启动日志中的「🧩 浏览器扩展已就绪」）；3) 打开 DeepSeek 等受支持 AI 站点并刷新页面，点击工具栏 webcode 图标，选择工作区与角色后点击「连接当前页面」，在 DSH 弹出的配对卡片中点「允许」。后续插件更新扩展后，请在扩展管理页点击该扩展的「重新加载」按钮。注意：扩展仅连接本机回环地址 127.0.0.1，读写文件与执行命令均需配对授权，请在配对时核对工作区与来源站点。"
+  }
+}

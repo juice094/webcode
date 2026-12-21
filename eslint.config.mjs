@@ -77,12 +77,35 @@ export default typescriptEslint.config(
         rules: commonRules,
     },
     {
+        files: ["packages/dsh-webcode-gateway/**/*.js"],
+        languageOptions: {
+            ecmaVersion: 2022,
+            sourceType: "module",
+        },
+        rules: {
+            ...commonRules,
+            // Host plugin modules are maintained in the dsh-ext style; structural
+            // size/complexity caps stay enforced on gateway-vscode and bridge-browser.
+            "complexity": "off",
+            "max-lines": "off",
+            "max-lines-per-function": "off",
+            "max-depth": "off",
+            "no-useless-assignment": "off",
+        },
+    },
+    {
         files: ["**/*.mjs"],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: "module",
         },
         rules: commonRules,
+    },
+    {
+        files: ["packages/dsh-webcode-gateway/test/**/*.mjs"],
+        rules: {
+            "max-lines-per-function": "off",
+        },
     },
     {
         files: ["**/*.ts"],

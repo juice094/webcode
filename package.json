@@ -2,6 +2,7 @@
   "name": "webcode-monorepo",
   "version": "0.0.1",
   "private": true,
+  "type": "module",
   "repository": {
     "type": "git",
     "url": "https://github.com/juice094/webcode.git"
@@ -31,7 +32,34 @@
     "audit:shipped": "node scripts/audit-shipped-deps.mjs",
     "audit:shipped:strict": "node scripts/audit-shipped-deps.mjs --require-bundle",
     "check:contrast": "node scripts/check-contrast.mjs",
-    "prepare": "husky"
+    "prepare": "node scripts/prepare.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./packages/dsh-webcode-gateway/cordis.patch.yml"
+    }
+  },
+  "exports": {
+    "./dsh-webcode-gateway": "./packages/dsh-webcode-gateway/index.js",
+    "./dsh-webcode-gateway/locale/*.json": "./packages/dsh-webcode-gateway/locale/*.json",
+    "./dsh-webcode-gateway/icon": "./packages/dsh-webcode-gateway/icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "packages/dsh-webcode-gateway/",
+    "gateway-vscode/dist-headless/",
+    "gateway-vscode/browser-extension/",
+    "gateway-vscode/prompts/",
+    "gateway-vscode/skills/",
+    "gateway-vscode/images/",
+    "gateway-vscode/package.json",
+    "gateway-vscode/LICENSE",
+    "scripts/prepare.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.20.0"
   },
   "devDependencies": {
     "eslint": "^9.21.0",

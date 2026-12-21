@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "webcode local workspace bridge",
+    "description": "Connects web AI to your local workspaces by running a loopback gateway and staging the browser extension. After installing, enable the unpacked extension in three steps: 1) Open your browser's extension page (edge://extensions or chrome://extensions) and turn on Developer mode. 2) Click Load unpacked and select %LOCALAPPDATA%\\webcode\\browser-extensions\\bridge on Windows, ~/Library/Application Support/webcode/browser-extensions/bridge on macOS, or ~/.local/share/webcode/browser-extensions/bridge on Linux (the exact path is also logged by dsh web as 'Browser extension ready'). 3) Open a supported AI site such as DeepSeek, refresh the tab, click the webcode toolbar icon, pick a workspace and role, click Connect this tab, and approve the pairing card in DSH. When the plugin updates the extension files, click Reload on the extension card. Security: the bridge listens only on 127.0.0.1; file and command tools require explicit pairing approval."
+  }
+}

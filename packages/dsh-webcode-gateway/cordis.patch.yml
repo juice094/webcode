@@ -1,0 +1,6 @@
+- insert:
+    - id: webcode-gateway
+      name: 'webcode-monorepo/dsh-webcode-gateway'
+      config:
+        mode: daemon
+        mountDefault: primary
