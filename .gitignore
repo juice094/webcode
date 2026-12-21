@@ -23,6 +23,8 @@ skills
 !.codex/skills/playwright-cli/**
 !.codex/skills/webcode-browser-qa/
 !.codex/skills/webcode-browser-qa/**
+!.codex/skills/ui-ux-development/
+!.codex/skills/ui-ux-development/**
 skills-lock.json
 .qoder
 .trae
@@ -37,3 +39,6 @@ skills-lock.json
 
 # Local agent config, not part of the project
 CLAUDE.md
+/.obsidian/
+/_archive/
+/materials/

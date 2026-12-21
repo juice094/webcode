@@ -1,80 +1,87 @@
 <div align="center">
-  <img src="doc/assets/webcode-logo-v2.png" width="150" alt="webcode logo" style="border-radius: 20px;">
+  <img src="doc/assets/webcode-logo-v2.png" width="150" alt="webcode logo">
 
 # webcode
 
-**DSH 原生的网页 AI 本地工作区桥。**
+**把网页里的 AI 接入本地工作区——支持 DeepSeek Harness（DSH）或独立 VS Code 宿主。**
 
-浏览器扩展把网页里的 AI 接到运行在 DSH 宿主上的本地网关，直接使用所选工作区与角色的规则、技能与工具。
+浏览器扩展把受支持的网页 AI 对话连接到本地网关，按所选工作区与角色加载规则、技能和本地工具，并提供分级命令审批与敏感文件保护。
 
-[English](./README.md) · [文档](doc/README_zh.md) · [DSH-first 架构说明](doc/architecture/DSH_FIRST_zh.md)
+[English](./README.md) · [文档](doc/README_zh.md) · [下载发布版](https://github.com/juice094/webcode/releases) · [安全策略](SECURITY.md)
 
-<a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-16a34a"></a>
+[![Test](https://github.com/juice094/webcode/actions/workflows/test.yml/badge.svg)](https://github.com/juice094/webcode/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/juice094/webcode)](https://github.com/juice094/webcode/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-16a34a)](LICENSE)
 </div>
 
 ---
 
 ## 现在的 webcode
 
-`webcode` 已经不是上游的「VS Code 扩展 + 独立浏览器 profile」形态。当前主路径是 **DSH（DeepSeek Harness）本地网关插件 + 浏览器扩展**，并保留旧 VS Code 宿主适配作为兼容层。
+- **工作区与角色会话**：每个浏览器标签独立选择本地工作区与 Agent 预设，初始化时加载该工作区的规则与技能。
+- **单 daemon、多会话**：多个标签、多个 Edge/Chrome 进程共享同一本地网关（`127.0.0.1:34567` 起），按标签持有独立 token。
+- **关闭即释放**：关闭标签即吊销该标签 token、释放写锁并持久化，共享端口继续供其它会话复用。
+- **本地工具与护栏**：文件读写/搜索、命令执行与 MCP 工具在本地运行，带分级命令审批、敏感文件保护与按根写锁。
+- **双宿主形态**：既可作为 DSH（DeepSeek Harness）本地网关插件的浏览器前端，也可直接安装 VS Code 扩展独立使用。
 
-- **工作区与角色**：连接时直接列出 DSH 的工作区注册表与 `agentPresets`，每个浏览器标签独立选择工作区、角色并建立会话。
-- **单 daemon、多会话**：多个标签、多个浏览器进程可同时连接同一本地网关（端口 34567 起，按可用端口递进），按标签持有独立 token，不互斥。
-- **关闭即释放**：关闭标签会调用认证的 `POST /v1/session/close`，立即吊销该标签的 token、释放写锁并持久化；共享端口保留供其它会话和后续连接复用。
-- **规则与工具同源**：初始化上下文按所选工作区读取规则/技能并附带角色说明；只读/写/搜索/终端等工具经 DSH 宿主能力桥转到当前 Agent 作用域的原生工具。
-- **DSH 风格 popup**：复用 DSH 语义色、圆角与输入控件令牌；连接区紧凑呈现，安装/启动帮助折叠收纳。
+## 下载与快速开始
 
-## 快速开始（DSH 主路径）
+从 [GitHub Releases](https://github.com/juice094/webcode/releases) 下载最新版 `webcode-bridge-browser-<版本号>.zip` 与 `webcode-gateway-vscode-<版本号>.vsix`。
 
-1. 在 DSH 宿主启用 `dsh-local-gateway` 的 webcode 组件（源码位于相邻仓库 `dsh-ext/packages/dsh-local-gateway`）。启动 `dsh web` 时由插件自动拉起本地网关。
-2. 打开受支持的 AI 站点（如 DeepSeek）并打开新对话，点击工具栏中的 webcode bridge 扩展图标。
-3. 在 popup 中选择**工作区**与**角色**，点击「连接当前页面」；在 DSH 弹出的配对确认卡中批准。
-4. 确认连接成功后即可在网页对话里使用本地工作区和工具。
+### 方式 A：DeepSeek Harness（推荐主路径）
 
-> 首次使用或扩展尚未安装时，按 DSH 插件安装流程加载浏览器扩展。更新扩展文件后，正在运行的每个浏览器 profile 都需要 reload 扩展。
+1. 在 DSH 中启用 `dsh-local-gateway` 的 webcode 组件并启动 `dsh web`，插件会自动拉起本地网关。
+2. 在 Chromium/Edge 的扩展页（`edge://extensions` 或 `chrome://extensions`）开启「开发人员模式」，加载解压后的 `webcode-bridge-browser-<版本号>.zip`。
+3. 打开受支持的 AI 站点（如 DeepSeek）并新建对话，点击工具栏中的 **webcode** 图标。
+4. 在 popup 中选择**工作区**与**角色**，点击「连接当前页面」，并在 DSH 弹出的配对确认卡中批准。
+
+> 更新扩展文件后，需要在每个正在运行的浏览器 profile 中重新加载扩展，确保后台 service worker 使用新协议。
+
+### 方式 B：独立 VS Code 宿主
+
+1. 在 VS Code 中通过 `Extensions: Install from VSIX...` 安装 `webcode-gateway-vscode-<版本号>.vsix`。
+2. 按上述步骤加载浏览器扩展，在 webcode popup 中展开「VS Code 连接」完成配对。
 
 ## 项目结构
 
-- `bridge-browser/`：浏览器扩展（页面桥接、工具执行回填、popup、会话管理）。
-- `gateway-vscode/`：Gateway 引擎（配对、会话注册、MCP、本地工具、宿主能力适配）与旧 VS Code 宿主适配层。
-- `shared/`：跨包协议常量、类型与共享配置。
-- `evals/`：端到端场景、Agent 评测和 QA。
-- `doc/`：当前 DSH 架构说明与历史 VS Code 宿主文档。
-
-DSH 宿主插件本体不在本仓库，位于 `C:\Users\22414\dev\dsh-ext\packages\dsh-local-gateway`（与本仓库通过本地 link 联调）。
+| 目录 | 职责 |
+| --- | --- |
+| `bridge-browser/` | 浏览器扩展（popup、页面桥接、工具执行回填、标签会话）。 |
+| `gateway-vscode/` | 共享本地 Gateway 引擎（配对、会话、MCP、本地工具）与 VS Code 宿主适配层。 |
+| `shared/` | 跨包协议常量、类型与共享配置。 |
+| `evals/` | 单元测试、端到端场景、Agent 评测与交互式 QA 工具。 |
+| `doc/` | 架构说明、使用指南、参考资料与归档文档。 |
+| `changelogs/` | 中英文发布说明（`en/` 与 `zh/`）。 |
 
 ## 开发与验证
 
-需要 Node.js 22 与 pnpm 10.25.0。在仓库根目录按需运行，或进入对应包：
+需要 Node.js 22 与 pnpm 10.25.0。
 
 ```bash
-# 浏览器扩展
-cd bridge-browser
-pnpm exec tsc --noEmit
-pnpm test
-pnpm run build
+pnpm install
+pnpm --filter @webcode/shared run build
 
-# Gateway + 旧 VS Code 宿主
-cd ../gateway-vscode
-pnpm test
-
-# DSH 宿主插件（相邻仓库）
-cd ../../dsh-ext/packages/dsh-local-gateway
-npm test
+pnpm lint                      # 全仓 ESLint
+pnpm test                      # 各包单元测试
+pnpm audit:shipped:strict      # 校验发布包内无已知漏洞依赖
+pnpm --filter gateway-vscode run build   # 构建 .vsix 与浏览器 .zip
 ```
 
-扩展构建产物在 `bridge-browser/dist/`；DSH 宿主使用 `%LOCALAPPDATA%/webcode/browser-extensions/bridge`（由安装脚本部署）。DSH 插件、后端与扩展需要同步更新，协议版本由共享包常量约束。
+完整流程见[贡献指南](CONTRIBUTING.md)。
 
 ## 文档
 
-- [DSH-first 架构说明](doc/architecture/DSH_FIRST_zh.md)：当前组件、连接流程、会话生命周期、工具桥与部署/排障要点。
-- [文档目录](doc/README_zh.md)：当前文档与历史 VS Code 宿主文档分开索引。
+- [DSH-first 架构说明](doc/architecture/DSH_FIRST_zh.md)：组件、连接流程、会话生命周期与宿主能力桥。
+- [文档目录](doc/README_zh.md)：当前文档与历史 VS Code 宿主资料分开索引。
 - [浏览器扩展说明](bridge-browser/README_zh.md) · [Gateway 引擎说明](gateway-vscode/README.md)
 
-## 来源与说明
+## 社区与安全
 
-本项目独立 fork 自 [three-water666/webcode](https://github.com/three-water666/webcode)。上游已停止更新，且存在功能缺陷；当前仓库已围绕 DSH 本地网关进行了大幅扩展与重构，与上游提供的内容、宿主形态和交互方式已有明显差异。本项目与原作者无直接联系或官方授权，感谢原作者的开源基础，并严格遵循原开源协议。
+- [贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md)
+- 安全漏洞请通过 [Security Advisories](https://github.com/juice094/webcode/security/advisories/new) 私密报告，详见[安全策略](SECURITY.md)。
 
-## 许可证
+## 来源与许可证
+
+本项目独立 fork 自 [three-water666/webcode](https://github.com/three-water666/webcode)。上游已停止更新；当前仓库已围绕多会话本地网关大幅重构，与原作者无隶属或官方授权关系。
 
 本仓库采用 [MIT License](LICENSE)，原始版权归 three-water666 所有。感谢 [LINUX DO](https://linux.do/) 社区提供技术交流与开源分享的平台。

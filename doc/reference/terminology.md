@@ -55,7 +55,7 @@
 | 范围 | 是否落地 | 说明 |
 | --- | --- | --- |
 | `changelogs/**` | 不改 | 历史记录，改动会歪曲当时表述 |
-| `doc/archive/**` | 不改 | 归档语义即「保留当时状态」 |
+| `doc/_archive/**` | 不改 | 归档语义即「保留当时状态」 |
 | `.codex/skills/**`、`gateway-vscode/prompts/**`、`evals/scenarios/**` | 不改 | 治理豁免目录 |
 | 活跃文档中的新写/重写段落 | 按本表统一 | — |
 | 活跃文档中的存量段落 | 仅修本表第 4 节已裁决项 | — |
@@ -64,12 +64,12 @@
 
 | # | 裁决项 | 结论 | 落地范围 |
 | --- | --- | --- | --- |
-| T1 | `浏览器插件` 是否批量改为 `浏览器扩展` | 改 | 活跃文档 20 处；`changelogs/` 与 `doc/archive/` 保留 |
+| T1 | `浏览器插件` 是否批量改为 `浏览器扩展` | 改 | 活跃文档 20 处；`changelogs/` 与 `doc/_archive/` 保留 |
 | T2 | 「网关」与 `Gateway` 的语域分工 | 面向用户文档用「网关」，开发者文档用 `Gateway`，首次出现加注 | `FAQ_GUIDE` 保留「网关」；`reference/` 改 `Gateway`；`BROWSER_MODE_GUIDE` 首次出现加注 |
 | T3 | `workspace 相对路径` 是否批量改为 `工作区相对路径` | 改 | `reference/` 四篇共 17 处 |
 | — | 同类文档章节顺序是否统一 | 不统一，登记为遗留 | `getting-started/` 四篇分属模式说明、Q&A、构建流程、安装约定四种体例 |
 | — | `doc/getting-started/MANUAL_BRIDGE_GUIDE_zh.md` 标题是否改「桥接」为「扩展」 | 保留「浏览器桥接」 | 该文档强调的是桥接机制，不是扩展产物 |
-| T4 | `doc/archive/` 是否保留 `index.md` 与 `README_zh.md` 双入口 | 只保留 `README_zh.md` | `index.md` 独有内容已并入 `README_zh.md` 后删除；`doc/README_zh.md`、`doc/README.md` 只链 `README_zh.md` |
+| T4 | `doc/_archive/` 是否保留 `index.md` 与 `README.md` 双入口 | 只保留 `README.md` | `index.md` 独有内容已并入 `README.md` 后删除；`doc/README_zh.md`、`doc/README.md` 只链 `README.md` |
 | T5 | `doc/` 子目录文档命名风格是否统一 | 不统一：指南类用 `SCREAMING_SNAKE_CASE`，索引与工具类用 lowercase | 改名会波及约 60 处交叉链接与外部书签，收益不抵风险 |
 | T6 | 5 个子目录索引是否补英文版 | 不补英文索引，在各索引顶部标注「仅提供中文版本」 | 避免每次改索引维护两份；英文入口 `doc/README.md` 已在链接处标注 |
 | T7 | 根目录 `CLAUDE.md` 与 `AGENTS.md` 内容重复如何处理 | `AGENTS.md` 为唯一正文 | `CLAUDE.md` 被 `.gitignore` 忽略，属本地文件，不纳入仓库治理；本地副本已改为指向 `AGENTS.md` 的指针，不构成第二份真相 |
