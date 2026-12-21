@@ -27,5 +27,5 @@ if (existsSync(resolve(repoRoot, '.git'))) {
 
 const standaloneEntry = resolve(repoRoot, 'gateway-vscode', 'dist-headless', 'headless.js');
 if (!existsSync(standaloneEntry)) {
-  run('pnpm', ['--filter', 'gateway-vscode', 'run', 'build:headless']);
+  run(process.execPath, [resolve(repoRoot, 'gateway-vscode', 'scripts', 'build-headless.mjs')]);
 }

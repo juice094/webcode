@@ -429,7 +429,7 @@
   "scripts": {
     "vscode:prepublish": "node scripts/prepublish.mjs",
     "compile": "webpack",
-    "build:headless": "pnpm --filter @webcode/shared run build && pnpm --filter bridge-browser run build && node scripts/copy-browser-extension.mjs && webpack --config webpack.headless.config.js",
+    "build:headless": "node scripts/build-headless.mjs",
     "watch": "webpack --watch",
     "copy-browser-extension": "node scripts/copy-browser-extension.mjs",
     "prepare-browser-extension": "pnpm --filter bridge-browser run build && node scripts/copy-browser-extension.mjs",
