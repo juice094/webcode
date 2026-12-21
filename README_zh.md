@@ -30,12 +30,12 @@
 
 ### 方式 A：DeepSeek Harness（推荐主路径）
 
-1. 在 DSH 中启用 `dsh-local-gateway` 的 webcode 组件并启动 `dsh web`，插件会自动拉起本地网关。
-2. 在 Chromium/Edge 的扩展页（`edge://extensions` 或 `chrome://extensions`）开启「开发人员模式」，加载解压后的 `webcode-bridge-browser-<版本号>.zip`。
-3. 打开受支持的 AI 站点（如 DeepSeek）并新建对话，点击工具栏中的 **webcode** 图标。
+1. 在 DSH 中打开「插件 → 添加插件」，直接粘贴 `https://github.com/juice094/webcode`（或本地仓库目录路径），按提示批准包构建脚本。启动 `dsh web` 后插件会自动拉起本地网关，并把浏览器扩展部署到 `%LOCALAPPDATA%\webcode\browser-extensions\bridge`（macOS/Linux 为对应用户数据目录，确切路径见启动日志中的「🧩 浏览器扩展已就绪」）。
+2. 打开 `edge://extensions`（或 `chrome://extensions`），开启右上角「开发人员模式」，点击「加载解压缩的扩展」，选择上述 `bridge` 目录。
+3. 打开受支持的 AI 站点（如 DeepSeek）并刷新页面，点击工具栏中的 **webcode** 图标。
 4. 在 popup 中选择**工作区**与**角色**，点击「连接当前页面」，并在 DSH 弹出的配对确认卡中批准。
 
-> 更新扩展文件后，需要在每个正在运行的浏览器 profile 中重新加载扩展，确保后台 service worker 使用新协议。
+> 插件后续更新扩展文件后，请在扩展管理页点击该扩展的「重新加载」按钮，确保后台 service worker 使用新协议。
 
 ### 方式 B：独立 VS Code 宿主
 

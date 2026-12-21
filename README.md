@@ -30,12 +30,12 @@ Download the latest `webcode-bridge-browser-<version>.zip` and `webcode-gateway-
 
 ### Option A: DeepSeek Harness (primary path)
 
-1. Run `dsh web` with the webcode component of `dsh-local-gateway` enabled. The plugin starts the local gateway automatically.
-2. Load the unpacked `webcode-bridge-browser-<version>.zip` into a Chromium/Edge profile (`edge://extensions` or `chrome://extensions` → Developer mode → Load unpacked).
-3. Open a supported AI site (for example DeepSeek), start a new chat, and click the **webcode** toolbar icon.
+1. In DSH, open **Plugins → Add plugin**, paste `https://github.com/juice094/webcode` (or a local checkout path), and approve the package build script when prompted. Starting `dsh web` brings up the local gateway and stages the browser extension at `%LOCALAPPDATA%\webcode\browser-extensions\bridge` (macOS/Linux use the corresponding user data directory; see the `Browser extension ready` log line for the exact path).
+2. Open `edge://extensions` (or `chrome://extensions`), enable **Developer mode**, click **Load unpacked**, and select the staged `bridge` directory.
+3. Open a supported AI site (for example DeepSeek), refresh the page, and click the **webcode** toolbar icon.
 4. Pick a **workspace** and **role**, click **Connect this tab**, and approve the pairing prompt in DSH.
 
-> After updating extension files, reload the extension in every running browser profile so its background service worker picks up the new protocol.
+> After a plugin update replaces the extension files, click **Reload** on the extension card in `edge://extensions` / `chrome://extensions`.
 
 ### Option B: Standalone VS Code host
 
