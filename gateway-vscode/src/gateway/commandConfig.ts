@@ -21,3 +21,15 @@ export function resolveCommandConfig(config: GatewayConfig): {
         commandRequireApproval: config.commandRequireApproval ?? true
     };
 }
+
+/**
+ * Reads `command.requireApproval` from the headless WEBCODE_CONFIG object.
+ * Defaults to true (approval prompts enabled) unless explicitly set to false.
+ */
+export function resolveHeadlessCommandRequireApproval(configValues: Record<string, unknown>): boolean {
+    const section = configValues.command;
+    if (section === null || typeof section !== 'object' || Array.isArray(section)) {
+        return true;
+    }
+    return (section as Record<string, unknown>).requireApproval !== false;
+}

@@ -102,3 +102,50 @@ export function findAgentPreset(
     }
     return catalog?.agentPresets.find(preset => preset.id === id);
 }
+
+/** Stable identity of the selection-only workspace catalog section. */
+export function workspaceCatalogSignature(catalog: SessionOptionCatalog | undefined): string | undefined {
+    if (!catalog) {
+        return undefined;
+    }
+    return JSON.stringify(catalog.workspaces.map(workspace => [workspace.workspaceId, workspace.workspaceName]));
+}
+
+/** Initial system-prompt section listing DSH workspace picker options (never a permission grant). */
+export function formatWorkspaceCatalogMarkdown(catalog: SessionOptionCatalog | undefined): string {
+    if (!catalog) {
+        return '';
+    }
+    const lines = [
+        '# Host Workspace Options',
+        'Workspaces available in the DSH workspace picker for new sessions. These are selection options only; this session can access only its mounted workspace roots.',
+        ''
+    ];
+    if (catalog.workspaces.length === 0) {
+        lines.push('(none)');
+    } else {
+        for (const workspace of catalog.workspaces) {
+            lines.push(`- ${workspace.workspaceName}`);
+        }
+    }
+    return lines.join('\n');
+}
+
+/**
+ * DSH-style incremental admission: unchanged catalog emits nothing; a changed
+ * section carries a replacement notice and only the changed section is sent.
+ */
+export function formatWorkspaceCatalogUpdate(
+    previousSignature: string | undefined,
+    catalog: SessionOptionCatalog | undefined
+): string | undefined {
+    const signature = workspaceCatalogSignature(catalog);
+    if (signature === undefined || signature === previousSignature) {
+        return undefined;
+    }
+    const text = formatWorkspaceCatalogMarkdown(catalog);
+    const notice = previousSignature === undefined
+        ? ''
+        : 'The earlier instructions from host-workspace-options were replaced.\n\n';
+    return `<system-update section="host-workspace-options">\n${notice}${text}\n</system-update>`;
+}

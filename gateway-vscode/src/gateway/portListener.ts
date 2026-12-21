@@ -92,6 +92,23 @@ export function listenOnAvailablePort(deps: PortListenerDeps): Promise<StartResu
     });
 }
 
+/**
+ * A managed headless process is spawned with an explicit WEBCODE_PORT
+ * allocated by its gatekeeper. Do not let a stale persisted lastPort move the
+ * listener to a different port: the spawning manager polls the allocated port,
+ * times out, and terminates a healthy gateway. Only a process started without
+ * an explicit port may still reuse its persisted last port.
+ */
+export function resolveHeadlessPreferredPort(
+    explicitPort: string | undefined,
+    persistedLastPort: number | undefined
+): number | undefined {
+    if (explicitPort !== undefined && explicitPort.trim() !== '') {
+        return undefined;
+    }
+    return typeof persistedLastPort === 'number' ? persistedLastPort : undefined;
+}
+
 function readBoundPort(server: HttpServer, requestedPort: number): number {
     const address = server.address();
     return address !== null && typeof address === 'object' ? address.port : requestedPort;

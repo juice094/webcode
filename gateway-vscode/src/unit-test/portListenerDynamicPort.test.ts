@@ -5,7 +5,7 @@ import type express from 'express';
 import type { Server as HttpServer } from 'http';
 import * as net from 'net';
 
-import { listenOnAvailablePort } from '../gateway/portListener';
+import { listenOnAvailablePort, resolveHeadlessPreferredPort } from '../gateway/portListener';
 import type { GatewayConfig } from '../gateway/types';
 
 function createConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfig {
@@ -89,5 +89,20 @@ suite('portListener dynamic port (port 0)', () => {
                 probe.close(() => resolve());
             });
         });
+    });
+});
+
+suite('headless preferred port resolution', () => {
+    test('explicit WEBCODE_PORT wins over a persisted last used port', () => {
+        assert.strictEqual(resolveHeadlessPreferredPort('34567', 34568), undefined);
+        assert.strictEqual(resolveHeadlessPreferredPort(' 34567 ', 34568), undefined);
+        assert.strictEqual(resolveHeadlessPreferredPort('0', 34568), undefined);
+    });
+
+    test('only a process without WEBCODE_PORT reuses the persisted last port', () => {
+        assert.strictEqual(resolveHeadlessPreferredPort(undefined, 34568), 34568);
+        assert.strictEqual(resolveHeadlessPreferredPort('', 34568), 34568);
+        assert.strictEqual(resolveHeadlessPreferredPort('   ', 34568), 34568);
+        assert.strictEqual(resolveHeadlessPreferredPort(undefined, undefined), undefined);
     });
 });

@@ -2,6 +2,7 @@ import * as assert from 'assert';
 
 import { assessCommandToolRisk } from '../servers/commandToolRisk';
 import type { CommandRiskContext } from '../servers/commandRiskTypes';
+import { resolveHeadlessCommandRequireApproval } from '../gateway/commandConfig';
 
 const BASE_OPTIONS = {
     commandPath: '.',
@@ -57,6 +58,13 @@ suite('Command approval relaxation', () => {
     test('hard-blocked commands stay blocked under autoApproveConfirmation', () => {
         const assessment = assess('sudo rm -rf /', { autoApproveConfirmation: true });
         assert.strictEqual(assessment.level, 'blocked');
+    });
+
+    test('headless WEBCODE_CONFIG command.requireApproval defaults to true and honors explicit false', () => {
+        assert.strictEqual(resolveHeadlessCommandRequireApproval({}), true);
+        assert.strictEqual(resolveHeadlessCommandRequireApproval({ command: 'bad-shape' }), true);
+        assert.strictEqual(resolveHeadlessCommandRequireApproval({ command: { requireApproval: true } }), true);
+        assert.strictEqual(resolveHeadlessCommandRequireApproval({ command: { requireApproval: false } }), false);
     });
 
     test('clean commands stay allowed without any relaxation', () => {

@@ -44,6 +44,8 @@ export type ToolCallHandlerOptions = {
     getToolCallTimeoutMs?: () => number;
     getToolDefinition: (name: string) => ToolDefinition | null;
     getWorkspaceRoot: () => string | null;
+    /** Returns an incremental system-prompt update to accompany the next tool result. */
+    getSystemUpdate?: (sessionToken: string | undefined, toolName: string) => string | undefined;
     /**
      * Resolves the tool-result compression policy for this call, so settings
      * edits apply without a gateway restart. `off` resolves to no compressor
@@ -107,7 +109,7 @@ export function createToolCallHandler(options: ToolCallHandlerOptions): express.
         }
 
         const compressionPolicy = options.getCompressionPolicy?.();
-        const deps = createExecutionDeps(options, compressionPolicy);
+        const deps = createExecutionDeps(options, compressionPolicy, sessionToken, parsed.name);
 
         try {
             const localTool = options.localTools.get(parsed.name);
@@ -162,7 +164,9 @@ export function createToolCallHandler(options: ToolCallHandlerOptions): express.
 
 function createExecutionDeps(
     options: ToolCallHandlerOptions,
-    compressionPolicy: CompressionPolicy | undefined
+    compressionPolicy: CompressionPolicy | undefined,
+    sessionToken: string | undefined,
+    requestName: string
 ): ToolExecutionDeps {
     return {
         audit: options.audit,
@@ -170,6 +174,9 @@ function createExecutionDeps(
         error: options.error,
         getToolCallTimeoutMs: options.getToolCallTimeoutMs,
         log: options.log,
+        systemUpdate: options.getSystemUpdate
+            ? () => options.getSystemUpdate?.(sessionToken, requestName)
+            : undefined,
         onToolCallResult: options.onToolCallResult,
         trace: options.trace
     };
@@ -382,6 +389,7 @@ async function authorizeLocalTool(
         if (res.headersSent !== true && res.writableEnded !== true && res.destroyed !== true) {
             res.status(409).json({
                 isError: true,
+                success: false,
                 commandRisk: preflight.assessment,
                 content: [{
                     type: 'text',

@@ -27,6 +27,7 @@ export type ToolCallWiringDeps = {
     getToolCallTimeoutMs?: () => number;
     getToolDefinition: (name: string) => ToolDefinition | null;
     getWorkspaceRoot: () => string | null;
+    getSystemUpdate?: (sessionToken: string | undefined, toolName: string) => string | undefined;
     localTools: Map<string, LocalTool>;
     log: GatewayLogger;
     onToolCallEnd?: (callId: string) => void;
@@ -48,6 +49,7 @@ export function createToolCallOptions(deps: ToolCallWiringDeps): ToolCallHandler
         getCompressionPolicy: deps.getCompressionPolicy,
         getToolDefinition: deps.getToolDefinition,
         getWorkspaceRoot: deps.getWorkspaceRoot,
+        getSystemUpdate: deps.getSystemUpdate,
         localTools: deps.localTools,
         log: deps.log,
         onToolCallEnd: deps.onToolCallEnd,

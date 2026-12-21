@@ -29,7 +29,7 @@ import {
 } from './gateway/middleware';
 import { connectToConfiguredServers } from './gateway/serverConnector';
 import { registerToolRoutes } from './gateway/toolRoutes';
-import { createToolCallOptions, resolveSessionWorkspaceView } from './gateway/toolCallWiring';
+import { createToolCallOptions } from './gateway/toolCallWiring';
 import {
     findToolDefinition,
     listToolDefinitions,
@@ -43,6 +43,8 @@ import type { GatewayRuntimeTraceSink } from './gateway/runtimeTrace';
 import { CommandApprovalManager, DEFAULT_APPROVAL_TTL_MS } from './gateway/commandApproval';
 import type { ApprovalAuditSink } from './gateway/approvalAudit';
 import type { SessionRequestPrompt } from './gateway/pairingRoutes';
+import { SessionPromptUpdates, registerSessionStateControlRoute } from './gateway/sessionStateControl';
+import { buildToolExecutionContext } from './gateway/toolExecutionContext';
 import { readBrowserBridgeBuild, resolveExtensionVersion } from './gateway/buildInfo';
 import { listenOnAvailablePort } from './gateway/portListener';
 import { readToolResultCompressionPolicy } from './gateway/compressionPolicy';
@@ -59,6 +61,9 @@ export class GatewayManager {
     private extensionPath: string;
     private context: ExtensionVersionSource;
     private readonly host: GatewayHostServices;
+    private readonly sessionControlToken: string | undefined;
+    private readonly applySessionState: GatewayManagerHooks['applySessionState'];
+    private readonly systemUpdates = new SessionPromptUpdates();
     private idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MINUTES * 60 * 1000;
     private inFlightRequestCount = 0;
     private onAutoStop: ((idleTimeoutMs: number) => void) | null = null;
@@ -127,6 +132,8 @@ export class GatewayManager {
         this.events = createGatewayEventWiring(hooks.eventStream, (message, error) => this.error(message, error));
         this.fixedGatewayInstanceId = hooks.gatewayInstanceId ?? null;
         this.host = hooks.host ?? createDefaultGatewayHostServices();
+        this.sessionControlToken = hooks.sessionControlToken;
+        this.applySessionState = hooks.applySessionState;
         this.localTools = wrapToolsWithCapabilityHost(this.localTools, this.host.capabilities);
         this.bridgeSessionManager.setOnSessionsChanged(() => this.sessionMaintenance.persist());
         this.skillManager = new SkillManager(logger, extensionPath, () => this.host.workspace.getWorkspaceFolders());
@@ -218,41 +225,25 @@ export class GatewayManager {
         this.logger.error(formatLogLine(`❌ ${message} ${getErrorMessage(err)}`));
     }
 
-    private trace(event: Parameters<GatewayRuntimeTraceSink>[0]): void {
-        this.traceSink?.(event);
-    }
+    private trace(event: Parameters<GatewayRuntimeTraceSink>[0]): void { this.traceSink?.(event); }
 
-    invalidateSkillCache(reason?: string) {
-        this.skillManager.invalidateCache(reason);
-    }
+    invalidateSkillCache(reason?: string) { this.skillManager.invalidateCache(reason); }
 
     private createToolExecutionContext(session?: BridgeSessionRecord | null): ToolExecutionContext {
-        return {
-            ...resolveSessionWorkspaceView(this.host.workspace, this.commandAllowedRoots, session),
-            ...(session?.agentPreset ? { agentPreset: session.agentPreset } : {}),
-            logger: this.logger,
-            configStore: this.host.config,
-            editorAppRoot: this.host.appRoot,
-            skillManager: this.skillManager,
-            terminalSessionManager: this.terminalSessionManager,
-            skillDirectories: this.skillDirectories,
-            commandShellPath: this.commandShellPath,
-            commandExecutionMs: this.commandExecutionMs,
-            commandExecutionMaxMs: this.commandExecutionMaxMs,
-            commandDenyRules: this.commandDenyRules,
-            commandAllowRules: this.commandAllowRules,
+        return buildToolExecutionContext({
+            host: this.host, session, logger: this.logger, skillManager: this.skillManager,
+            terminalSessionManager: this.terminalSessionManager, skillDirectories: this.skillDirectories,
+            commandAllowedRoots: this.commandAllowedRoots, commandShellPath: this.commandShellPath,
+            commandExecutionMs: this.commandExecutionMs, commandExecutionMaxMs: this.commandExecutionMaxMs,
+            commandDenyRules: this.commandDenyRules, commandAllowRules: this.commandAllowRules,
             commandRequireApproval: this.commandRequireApproval,
-            terminalAvailable: this.host.terminal.available,
             listTools: () => listToolDefinitions(this.toolDefinitionSources()),
             getToolDefinition: (name: string) => this.getToolDefinition(name),
-            capabilities: this.host.capabilities
-        };
+        });
     }
 
     issueBridgeCode(siteId: string, targetUrl: string, binding?: SessionRootBinding): string {
-        if (!this.server) {
-            throw new Error('Gateway server is not running.');
-        }
+        if (!this.server) { throw new Error('Gateway server is not running.'); }
         return issueBridgeCodeForLaunch(this.bridgeSessionManager, this.currentAiSites, siteId, targetUrl, binding);
     }
 
@@ -305,6 +296,13 @@ export class GatewayManager {
         // Discovery and pairing are the only unauthenticated surface: a browser
         // without a session cannot present a token yet (guard rails live in pairingRoutes.ts).
         registerPairingSurface(pairingSurface);
+        if (this.sessionControlToken && this.applySessionState) {
+            registerSessionStateControlRoute(this.app, {
+                token: this.sessionControlToken,
+                apply: this.applySessionState,
+                error: (message, error) => this.error(message, error),
+            });
+        }
         this.app.use(createAuthMiddleware(
             token => this.bridgeSessionManager.lookupSession(token),
             this.log.bind(this),
@@ -326,6 +324,7 @@ export class GatewayManager {
             getToolCallTimeoutMs: () => this.toolCallMs,
             getToolDefinition: (name: string) => this.getToolDefinition(name),
             getWorkspaceRoot: () => this.host.workspace.getPrimaryWorkspaceRoot(),
+            getSystemUpdate: (sessionToken, toolName) => this.systemUpdates.consume(sessionToken, toolName, this.host.sessionOptions),
             localTools: this.localTools,
             log: this.log.bind(this),
             onToolCallEnd: callId => { this.inFlightCalls.end(callId); this.events.toolCallEnd(callId); },

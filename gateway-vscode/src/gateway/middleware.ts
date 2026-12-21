@@ -200,6 +200,7 @@ export function createAuthMiddleware(
             log(`⛔ Unauthorized access attempt (${clientToken ? 'invalid token' : 'missing token'}).`);
             return res.status(403).json({
                 isError: true,
+                success: false,
                 content: [{ type: 'text', text: "⛔ Forbidden: Invalid Security Token. Please launch from VS Code." }]
             });
         }

@@ -46,6 +46,8 @@ export type ToolExecutionDeps = {
     log: GatewayLogger;
     /** S4 event stream sink; omitted by the VS Code host. */
     onToolCallResult?: (info: ToolCallResultInfo) => void;
+    /** Incremental system-prompt note to accompany this successful tool result. */
+    systemUpdate?: () => string | undefined;
     trace?: GatewayRuntimeTraceSink;
 };
 
@@ -117,11 +119,24 @@ export async function executeWithTelemetry(input: ToolExecutionInput): Promise<v
             const compressor = deps.compressResult && !isBootstrapOnlyToolName(request.name)
                 ? deps.compressResult
                 : undefined;
-            res.json(compressor ? compressResultPayload(result, compressor) : result);
+            writeSuccessResponse(res, result, compressor, deps);
         }
     } catch (error: unknown) {
         handleExecutionError({ backend, callId, deps, error, request, res, toolStart });
     }
+}
+
+function writeSuccessResponse(
+    res: Response,
+    result: unknown,
+    compressor: ToolExecutionDeps['compressResult'],
+    deps: ToolExecutionDeps
+): void {
+    const payload = compressor ? compressResultPayload(result, compressor) : result;
+    const systemUpdate = deps.systemUpdate?.();
+    res.json(systemUpdate && typeof payload === 'object' && payload !== null && !Array.isArray(payload)
+        ? { ...(payload as Record<string, unknown>), systemUpdate }
+        : payload);
 }
 
 function invokeBackend(
@@ -233,6 +248,7 @@ export function sendToolError(res: Response, status: number, text: string): void
     }
     res.status(status).json({
         isError: true,
+        success: false,
         content: [{ type: 'text', text }]
     });
 }

@@ -5,6 +5,7 @@ import type { ResolvedAiSiteConfig } from '../platforms';
 import type { ToolDefinition } from '../tools';
 import type { GatewayEventStream } from './eventStream';
 import type { GatewayRuntimeTraceSink } from './runtimeTrace';
+import type { SessionOptionCatalog } from './sessionOptions';
 
 export interface ServerConfig {
     type?: 'stdio' | 'sse' | 'http';
@@ -154,4 +155,11 @@ export interface GatewayManagerHooks {
      * share one id; the VS Code host leaves it unset (a start is a new instance).
      */
     gatewayInstanceId?: string;
+    /** Shared secret for the DSH plugin's loopback session-state hot-update POST. */
+    sessionControlToken?: string;
+    /** Applies a validated live workspace/role catalog without restarting the gateway. */
+    applySessionState?: (state: {
+        roots: string[];
+        sessionOptions: SessionOptionCatalog | undefined;
+    }) => void;
 }
