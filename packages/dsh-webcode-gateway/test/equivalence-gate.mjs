@@ -69,7 +69,7 @@ function readSpoolLines(spoolDir) {
 async function main() {
   if (!fs.existsSync(EMITTER_PATH)) {
     console.error(`❌ 找不到网关事件发射器：${EMITTER_PATH}\n`
-      + '   先编译：cd C:/Users/22414/dev/webcode/gateway-vscode && node node_modules/typescript/bin/tsc -p . --outDir out\n'
+      + '   先编译：pnpm --filter gateway-vscode run compile-tests\n'
       + '   或用 DSH_WEBCODE_EMITTER=<path> 指定。')
     process.exit(2)
   }

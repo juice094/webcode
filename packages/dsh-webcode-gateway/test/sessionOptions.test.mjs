@@ -68,7 +68,7 @@ test('context provider: only the selected workspace rules and the selected role 
     readRules: async roots => roots.map(root => `## ${root}\nrules`),
   })
   const result = await provider({ roots: [ROOT_A, ROOT_B], primaryRoot: ROOT_B, agentPreset: 'review' })
-  assert.match(result.rulesMarkdown, /C:\/ws\/beta/)
+  assert.ok(result.rulesMarkdown.includes(ROOT_B), 'selected workspace rules must be injected')
   assert.ok(!result.rulesMarkdown.includes(ROOT_A), 'unselected workspace rules must not be injected')
   assert.match(result.rulesMarkdown, /selected workspace/)
   assert.match(result.roleMarkdown, /笔记模式/)
