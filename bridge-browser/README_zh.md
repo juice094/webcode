@@ -6,7 +6,7 @@
 
 ## 使用方式
 
-1. 在 DSH 宿主启用 `dsh-local-gateway` 的 webcode 组件并启动 `dsh web`；插件会自动拉起本地网关。
+1. 在 DSH「插件 → 添加插件」中粘贴 `https://github.com/juice094/webcode`（或本地仓库路径）并批准构建脚本；启动 `dsh web` 后插件会自动拉起本地网关，并把扩展部署到 `%LOCALAPPDATA%\webcode\browser-extensions\bridge`。在浏览器扩展管理页开启「开发人员模式」→「加载解压缩的扩展」选择该目录（详见[根目录 README](../README_zh.md)）。
 2. 打开 DeepSeek 等受支持站点，点击工具栏中的 webcode bridge 图标。
 3. 在 popup 里选择工作区与角色，点击「连接当前页面」，在 DSH 弹出的配对确认卡中选择「允许」并提交。
 4. 网页 AI 可通过本地网关使用所选工作区的规则、Skills 与工具。初始化上下文、工具调用和结果回填都由扩展处理。

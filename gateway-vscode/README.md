@@ -49,7 +49,8 @@ Download the latest `webcode-bridge-browser-<version>.zip` and `webcode-gateway-
 | Path | Responsibility |
 | --- | --- |
 | `bridge-browser/` | Chromium/Edge extension: popup, page bridge, tool result delivery, tab sessions. |
-| `gateway-vscode/` | Shared local gateway engine (pairing, sessions, MCP, local tools) and VS Code host adapter. |
+| `gateway-vscode/` | Shared local gateway engine (pairing, sessions, MCP, local tools), headless bundle, and VS Code host adapter. |
+| `packages/dsh-webcode-gateway/` | Standalone DSH plugin bundle installable from this repository URL. |
 | `shared/` | Cross-package protocol constants, types, and configuration. |
 | `evals/` | Unit tests, end-to-end scenarios, agent evaluations, and interactive QA harness. |
 | `doc/` | Architecture notes, guides, reference docs, and archives. |
@@ -138,7 +139,8 @@ Licensed under the [MIT License](LICENSE). Original copyright belongs to three-w
 | 目录 | 职责 |
 | --- | --- |
 | `bridge-browser/` | 浏览器扩展（popup、页面桥接、工具执行回填、标签会话）。 |
-| `gateway-vscode/` | 共享本地 Gateway 引擎（配对、会话、MCP、本地工具）与 VS Code 宿主适配层。 |
+| `gateway-vscode/` | 共享本地 Gateway 引擎（配对、会话、MCP、本地工具）、headless 产物与 VS Code 宿主适配层。 |
+| `packages/dsh-webcode-gateway/` | 可直接通过本仓库地址安装的独立 DSH 宿主插件 bundle。 |
 | `shared/` | 跨包协议常量、类型与共享配置。 |
 | `evals/` | 单元测试、端到端场景、Agent 评测与交互式 QA 工具。 |
 | `doc/` | 架构说明、使用指南、参考资料与归档文档。 |

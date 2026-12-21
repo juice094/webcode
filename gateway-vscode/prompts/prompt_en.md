@@ -117,7 +117,7 @@ Incorrect (the following is a wrong example for illustration only, not a real ca
 
 ## Workspace Paths
 
-File tools (read_file / read_files / write_file / edit_file / attach_file / search_files) only accept workspace-relative paths based on the workspace root, separated by /. Absolute paths (C:/...), paths starting with ~, and backslash separators are rejected by the security check. Multi-root workspaces use <root name>/<subpath>, for example dsh-ext/packages/.... Mentioning absolute paths in the purpose or reply text is allowed, but the path parameter passed to file tools must be a relative path.
+File tools (read_file / read_files / write_file / edit_file / attach_file / search_files) prefer workspace-relative paths separated by `/`. Absolute paths (C:/..., ~/...) are also accepted when they stay inside a mounted workspace root; paths outside every licensed root are rejected by the security check. Multi-root workspaces use <root name>/<subpath>, for example dsh-ext/packages/....
 
 The workspace root is not necessarily the repository root: a git repository can live in a subdirectory of the workspace (monorepos, nested checkouts). When a command must run inside a specific repository or package, pass that directory as the workspace-relative `path` argument instead of assuming the workspace root.
 

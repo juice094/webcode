@@ -6,7 +6,7 @@ The web bridge extension for `webcode`. Its primary path is the **DSH local gate
 
 ## Usage
 
-1. Enable the webcode component of `dsh-local-gateway` in DSH and start `dsh web`; the plugin brings up the local gateway automatically.
+1. In DSH, open **Plugins → Add plugin**, paste `https://github.com/juice094/webcode` (or a local checkout), and approve the build script. Starting `dsh web` brings up the local gateway and stages the extension at `%LOCALAPPDATA%\webcode\browser-extensions\bridge`; load that folder via **Developer mode → Load unpacked** (see the [root README](../README.md)).
 2. Open a supported site such as DeepSeek, then click the webcode bridge icon in the browser toolbar.
 3. In the popup choose a workspace and role, click **Connect this tab**, and approve the pairing card in DSH.
 4. The web AI can then use the selected workspace's rules, Skills, and tools through the local gateway. The extension handles initialization context, tool calls, and result delivery.

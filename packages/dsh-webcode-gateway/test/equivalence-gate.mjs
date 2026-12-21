@@ -24,7 +24,7 @@ import { openEventStore, listSpoolFiles, replaySpool } from '../eventStore.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_EMITTER = path.resolve(
-  HERE, '../../../../gateway-vscode/out/gateway/eventStream.js',
+  HERE, '../../../gateway-vscode/out/gateway/eventStream.js',
 )
 const EMITTER_PATH = process.env.DSH_WEBCODE_EMITTER
   ? path.resolve(process.env.DSH_WEBCODE_EMITTER)

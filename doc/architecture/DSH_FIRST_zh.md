@@ -18,16 +18,16 @@
        └─ 会话表：每个标签独立 token；写锁、审批、工具路由
             │
             ▼
-  dsh-ext / packages / dsh-local-gateway（DSH 宿主插件，外部仓）
+  packages / dsh-webcode-gateway（仓内独立 DSH bundle；亦兼容外部仓 dsh-local-gateway/webcode）
        ├─ 读取 DSH 工作区注册表与 agentPresets 生成连接选项
        ├─ 用 DSH userQuestions 弹配对确认
        └─ 调 DSH 原始工具执行 webcode 工具调用
 ```
 
 - `bridge-browser/`：浏览器扩展源码与构建产物。
-- `gateway-vscode/`：可被 DSH 与 VS Code 宿主共用的 Gateway 引擎及旧 VS Code 适配层。
-- `shared/`：跨包协议常量（端口范围、认证头、响应类型等）。
-- DSH 插件本体在相邻仓库 `dsh-ext/packages/dsh-local-gateway`；profile 里通过本地 link 加载。浏览器扩展部署目录为 `%LOCALAPPDATA%/webcode/browser-extensions/bridge`。
+- `gateway-vscode/`：可被 DSH 与 VS Code 宿主共用的 Gateway 引擎、headless 入口及旧 VS Code 适配层。
+- `packages/dsh-webcode-gateway/`：可直接通过 DSH「添加插件」粘贴本仓库根地址安装的独立宿主 bundle。
+- `shared/`：跨包协议常量（端口范围、认证头、响应类型等）。浏览器扩展部署目录为 `%LOCALAPPDATA%/webcode/browser-extensions/bridge`（macOS/Linux 为对应用户数据目录）。
 
 ## 2. 连接流程
 
@@ -55,20 +55,22 @@
 ## 5. 开发、构建与验证
 
 ```bash
+# 在仓库根目录执行
+pnpm install
+pnpm --filter @webcode/shared run build
+
 # 浏览器扩展
-cd C:\Users\22414\dev\webcode\bridge-browser
-pnpm exec tsc --noEmit
-pnpm test                    # 31 tests（含多会话按钮/meta view-model）
-pnpm run build               # dist/，含 popup bundle
-# 部署到 %LOCALAPPDATA%/webcode/browser-extensions/bridge 由 gateway-vscode/scripts/copy-browser-extension.mjs 与既有安装脚本执行
+pnpm --filter bridge-browser exec tsc --noEmit
+pnpm --filter bridge-browser test
+pnpm --filter bridge-browser run build   # dist/，含 popup bundle
 
 # Gateway + 旧 VS Code 宿主
-cd C:\Users\22414\dev\webcode\gateway-vscode
-pnpm test                    # 530 passing
+pnpm --filter gateway-vscode test
+pnpm --filter gateway-vscode run build:headless   # 生成自包含 dist-headless/headless.js
 
-# DSH 宿主插件
-cd C:\Users\22414\dev\dsh-ext\packages\dsh-local-gateway
-npm test                     # 99 tests + 契约闸 42/42
+# 仓内独立 DSH 宿主 bundle
+node --test packages/dsh-webcode-gateway/test/*.test.mjs
+node packages/dsh-webcode-gateway/test/equivalence-gate.mjs
 ```
 
 本地真机验证要点：

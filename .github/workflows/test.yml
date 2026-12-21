@@ -66,6 +66,11 @@ jobs:
       - name: Run unit tests
         run: pnpm test
 
+      - name: Test standalone DSH plugin bundle
+        run: |
+          node --test packages/dsh-webcode-gateway/test/*.test.mjs
+          node packages/dsh-webcode-gateway/test/equivalence-gate.mjs
+
       - name: Approval flow E2E
         env:
           WEBCODE_EVAL_VSCODE_PATH: download

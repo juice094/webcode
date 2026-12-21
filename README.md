@@ -47,7 +47,8 @@ Download the latest `webcode-bridge-browser-<version>.zip` and `webcode-gateway-
 | Path | Responsibility |
 | --- | --- |
 | `bridge-browser/` | Chromium/Edge extension: popup, page bridge, tool result delivery, tab sessions. |
-| `gateway-vscode/` | Shared local gateway engine (pairing, sessions, MCP, local tools) and VS Code host adapter. |
+| `gateway-vscode/` | Shared local gateway engine (pairing, sessions, MCP, local tools), headless bundle, and VS Code host adapter. |
+| `packages/dsh-webcode-gateway/` | Standalone DSH plugin bundle installable from this repository URL. |
 | `shared/` | Cross-package protocol constants, types, and configuration. |
 | `evals/` | Unit tests, end-to-end scenarios, agent evaluations, and interactive QA harness. |
 | `doc/` | Architecture notes, guides, reference docs, and archives. |

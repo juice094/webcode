@@ -47,7 +47,8 @@
 | 目录 | 职责 |
 | --- | --- |
 | `bridge-browser/` | 浏览器扩展（popup、页面桥接、工具执行回填、标签会话）。 |
-| `gateway-vscode/` | 共享本地 Gateway 引擎（配对、会话、MCP、本地工具）与 VS Code 宿主适配层。 |
+| `gateway-vscode/` | 共享本地 Gateway 引擎（配对、会话、MCP、本地工具）、headless 产物与 VS Code 宿主适配层。 |
+| `packages/dsh-webcode-gateway/` | 可直接通过本仓库地址安装的独立 DSH 宿主插件 bundle。 |
 | `shared/` | 跨包协议常量、类型与共享配置。 |
 | `evals/` | 单元测试、端到端场景、Agent 评测与交互式 QA 工具。 |
 | `doc/` | 架构说明、使用指南、参考资料与归档文档。 |
