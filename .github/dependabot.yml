@@ -89,3 +89,8 @@ updates:
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
+      # Keep VS Code type definitions aligned with engines.vscode (^1.106.1);
+      # compiling against newer minor types risks calling APIs absent on 1.106.1.
+      - dependency-name: "@types/vscode"
+        update-types:
+          - version-update:semver-minor
