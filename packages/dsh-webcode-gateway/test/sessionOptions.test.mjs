@@ -58,6 +58,47 @@ test('session options: without a registry the licensed roots are the backwards-c
   assert.deepEqual(options.agentPresets, [])
 })
 
+test('session options: appends unregistered licensed roots when registry is non-empty', async () => {
+  const rootWeaver = IS_WIN ? 'C:/ws/react-weaver' : '/ws/react-weaver'
+  const ctx = fakeCtx({
+    registry: {
+      list: () => [{ id: 'dsh-a', path: IS_WIN ? 'C:\\ws\\alpha' : '/ws/alpha/', title: 'Alpha Workspace' }],
+    },
+  })
+  const options = await resolveSessionOptions(ctx, [ROOT_A, rootWeaver])
+  assert.deepEqual(options.workspaces, [
+    { workspaceId: computeWorkspaceId(ROOT_A), workspaceName: 'Alpha Workspace' },
+    { workspaceId: computeWorkspaceId(rootWeaver), workspaceName: 'react-weaver' },
+  ])
+})
+
+test('session options: resolves WorkspaceEntity defaultEnvironmentId via environments.mainDirectory', async () => {
+  const directories = new Map([
+    ['env-a', ROOT_A],
+    ['env-b', ROOT_B],
+  ])
+  const ctx = fakeCtx({
+    registry: {
+      list: () => [
+        { id: 'ws-a', defaultEnvironmentId: 'env-a', title: 'Alpha Entity' },
+        { id: 'ws-b', defaultEnvironmentId: 'env-b', title: 'Beta Entity' },
+        { id: 'ws-missing', defaultEnvironmentId: 'env-missing', title: 'Missing Env' },
+      ],
+      environments: {
+        mainDirectory: id => {
+          if (!directories.has(id)) {throw new Error(`unknown environment ${id}`)}
+          return directories.get(id)
+        },
+      },
+    },
+  })
+  const options = await resolveSessionOptions(ctx, [ROOT_B, ROOT_A])
+  assert.deepEqual(options.workspaces, [
+    { workspaceId: computeWorkspaceId(ROOT_A), workspaceName: 'Alpha Entity' },
+    { workspaceId: computeWorkspaceId(ROOT_B), workspaceName: 'Beta Entity' },
+  ])
+})
+
 test('context provider: only the selected workspace rules and the selected role are injected', async () => {
   const seenCwds = []
   const ctx = fakeCtx({
@@ -147,4 +188,3 @@ test('native executor borrows a live root agent scope for preset-provided tools'
   assert.equal(calls[0].agent, agent)
   assert.equal(calls[0].name, 'read')
 })
-

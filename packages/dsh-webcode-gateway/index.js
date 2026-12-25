@@ -37,7 +37,7 @@ import { buildPolicyMap, policyForRoot, PAIRING_POLICIES } from './pairingPolicy
 import { openEventStore } from './eventStore.js'
 import { createHostBridgeHandler } from './hostBridge.js'
 import { createDshContextProvider, createDshNativeExecutor, createDshToolLister } from './hostCapability.js'
-import { resolveSessionOptions } from './sessionOptions.js'
+import { resolveSessionOptions, resolveWorkspacePath } from './sessionOptions.js'
 
 export const name = 'dsh-local-gateway/webcode'
 
@@ -172,8 +172,9 @@ export function resolveGatewayOutDir(config, env = process.env) {
  *     目录存在的工作区按持久顺序去重并入许可范围；maxGateways 截断时显式记日志。
  *   - includeRegistryRoots=false：退回严格白名单——workspaceRoots 非空时只拉这些根，
  *     registry 仅作发现提示；workspaceRoots 为空时兼容旧行为拉取 registry 全部。
- * registry 元素的路径字段实证自 dsh-api-workspace-controller 的 workspaceView
- * （`path: workspace.path`）。服务缺席/读取异常时容忍，只用 config 根。
+ * registry 实体的主目录经 `environments.mainDirectory(defaultEnvironmentId)` 解析
+ * （`workspace.path` 只属于 controller 的 workspaceView DTO，不在 WorkspaceEntity 上）。
+ * 服务缺席/读取异常时容忍，只用 config 根。
  */
 export function resolveWorkspaceRoots(ctx, config, log) {
   const licensed = [...(config.workspaceRoots ?? [])]
@@ -183,7 +184,7 @@ export function resolveWorkspaceRoots(ctx, config, log) {
       try {
         const licensedKeys = new Set(licensed.map(root => normalizeRoot(root)))
         for (const workspace of registry.list()) {
-          const path = typeof workspace?.path === 'string' ? workspace.path.trim() : ''
+          const path = resolveWorkspacePath(registry, workspace)
           if (path !== '' && !licensedKeys.has(normalizeRoot(path))) {
             log(`ℹ️ registry 工作区未在许可清单（config.workspaceRoots），不自动拉起：${path}`)
           }
@@ -200,7 +201,7 @@ export function resolveWorkspaceRoots(ctx, config, log) {
   if (registry) {
     try {
       for (const workspace of registry.list()) {
-        const candidate = typeof workspace?.path === 'string' ? workspace.path.trim() : ''
+        const candidate = resolveWorkspacePath(registry, workspace)
         if (candidate === '') {continue}
         if (!existsSync(candidate) || !statSync(candidate).isDirectory()) {
           log(`⚠️ 跳过不存在或非目录的注册工作区：${candidate}`)
@@ -266,7 +267,7 @@ export function workspaceRegistrySignature(ctx) {
   if (!registry || typeof registry.list !== 'function') {return ''}
   try {
     return registry.list()
-      .map(workspace => `${String(workspace?.path ?? '').trim()}\0${String(workspace?.title ?? workspace?.name ?? '')}`)
+      .map(workspace => `${resolveWorkspacePath(registry, workspace)}\0${String(workspace?.title ?? workspace?.name ?? '')}`)
       .join('\n')
   } catch {
     return ''
@@ -649,6 +650,7 @@ export function apply(ctx, config) {
     }, 'dsh-webcode-gateway: S4 event store')
   }
 
+  let startupDisposed = false
   if (config.autoStart) {
     // 激活不等待就绪：start 失败只落 failed 状态，不影响 profile 启动。
     void (async () => {
@@ -673,6 +675,7 @@ export function apply(ctx, config) {
             + `${error instanceof Error ? error.message : String(error)}`)
         }
       }
+      if (startupDisposed) {return}
       // 桥通道端点与写入令牌经 env 注入网关子进程；桥没起来时只投 spool（可回放）。
       if (eventStore) {
         config.extraEnv = {
@@ -703,6 +706,7 @@ export function apply(ctx, config) {
       if (config.includeRegistryRoots !== false) {
         await waitForWorkspaceRegistry(ctx)
       }
+      if (startupDisposed) {return}
       const state = await resolveLiveSessionState()
       log(`会话选项：工作区 ${state.sessionOptions.workspaces.length} 个，角色 ${state.sessionOptions.agentPresets.length} 个`)
       if (config.mode === 'daemon') {
@@ -725,6 +729,7 @@ export function apply(ctx, config) {
   }
 
   ctx.effect(() => async () => {
+    startupDisposed = true
     await pool.stop()
   }, 'dsh-webcode-gateway: child processes')
 }

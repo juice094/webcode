@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { Config, resolveWorkspaceRoots } from '../index.js'
+import { Config, resolveWorkspaceRoots, workspaceRegistrySignature } from '../index.js'
 import { normalizeRoot } from '../pool.js'
 
 function makeCtx(registryPaths) {
@@ -41,6 +41,33 @@ test('resolveWorkspaceRoots：保留 workspaceRoots[0] 主根锚点，自动并�
   }
 })
 
+test('resolveWorkspaceRoots：解析新版 WorkspaceEntity 的 defaultEnvironmentId 并纳入签名', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'webcode-roots-entity-'))
+  const anchor = path.join(parent, 'agent-ops')
+  const docs = path.join(parent, 'docs')
+  for (const dir of [anchor, docs]) {fs.mkdirSync(dir)}
+  let mainDir = docs
+  const registry = {
+    list: () => [
+      { id: 'ws-anchor', defaultEnvironmentId: 'env-anchor', title: 'agent-ops' },
+      { id: 'ws-docs', defaultEnvironmentId: 'env-docs', title: 'docs' },
+    ],
+    environments: {
+      mainDirectory: id => (id === 'env-anchor' ? anchor : mainDir),
+    },
+  }
+  const ctx = { get: key => (key === 'workspaceRegistry' ? registry : undefined) }
+  try {
+    const roots = resolveWorkspaceRoots(ctx, Config({ workspaceRoots: [anchor] }), () => {})
+    assert.deepEqual(roots.map(normalizeRoot), [anchor, docs].map(normalizeRoot))
+    const before = workspaceRegistrySignature(ctx)
+    mainDir = anchor
+    assert.notEqual(workspaceRegistrySignature(ctx), before, '主目录变化应改变注册表指纹')
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true })
+  }
+})
+
 test('resolveWorkspaceRoots：includeRegistryRoots=false 保持严格白名单；超上限截断并记日志', () => {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'webcode-roots-strict-'))
   const a = path.join(parent, 'a')
@@ -67,4 +94,3 @@ test('resolveWorkspaceRoots：includeRegistryRoots=false 保持严格白名单�
     fs.rmSync(parent, { recursive: true, force: true })
   }
 })
-

@@ -111,6 +111,8 @@ export function createWebcodeDaemon(deps) {
   let activeRoots = []
   let activeFingerprint = ''
   let syncChain = Promise.resolve()
+  let stopped = false
+  let stopPromise = null
 
   async function allocatePort(roots) {
     for (const port of candidatePorts(base)) {
@@ -126,6 +128,7 @@ export function createWebcodeDaemon(deps) {
   }
 
   async function syncInternal(roots) {
+    if (stopped) {return status()}
     const bounded = normalizeRoots(roots).slice(0, maxGateways)
     const wanted = dedupeBasenameRoots(bounded, log)
     const fingerprint = wanted.map(root => normalizeRoot(root)).join('\n')
@@ -140,6 +143,7 @@ export function createWebcodeDaemon(deps) {
     if (wanted.length === 0) {return status()}
 
     const port = await allocatePort(wanted)
+    if (stopped) {return status()}
     if (port === null) {
       log(`❌ 端口 ${POOL_DEFAULTS.portMin}–${POOL_DEFAULTS.portMax} 无可用口，单 daemon 未拉起。`)
       return status()
@@ -162,7 +166,9 @@ export function createWebcodeDaemon(deps) {
       shouldAdopt: payload => shouldAdoptDaemon(payload, wanted),
     })
     log(`▶ 单 daemon 模式：${wanted.length} 根 → 端口 ${port}，拉起/采用网关…`)
-    await manager.start()
+    const current = manager
+    await current.start()
+    if (stopped) {await current.stop()}
     return status()
   }
 
@@ -182,9 +188,17 @@ export function createWebcodeDaemon(deps) {
     }
   }
 
-  async function stop() {
-    await manager?.stop()
-    manager = null
+  function stop() {
+    if (stopPromise) {return stopPromise}
+    // 先同步置 stopped 阻断 allocatePort / start 空窗后的续体再拉起，避免 HMR 卸载后产生无主 daemon。
+    stopped = true
+    const inflightStop = manager?.stop() ?? Promise.resolve()
+    stopPromise = Promise.all([inflightStop, syncChain.catch(() => {})]).then(async () => {
+      const current = manager
+      manager = null
+      await current?.stop()
+    })
+    return stopPromise
   }
 
   return { sync, status, stop }

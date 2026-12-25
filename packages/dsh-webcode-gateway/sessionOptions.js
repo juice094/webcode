@@ -1,6 +1,6 @@
 // DSH 新建会话选项到 webcode 连接选项的适配层（纯函数，可单测）。
 //
-// 浏览器连接不再把全部许可根当作“工作区”罗列：工作区来自 DSH workspaceRegistry，
+// 工作区优先取 DSH workspaceRegistry 标题，并追加尚未收录的许可根（如 config-only 根）；
 // 角色来自 agentPresets。两者都只输出展示所需的最小字段，不含宿主绝对路径。
 
 import path from 'node:path'
@@ -13,6 +13,25 @@ const MAX_DESCRIPTION_LENGTH = 400
 
 function trimText(value, maxLength) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+}
+
+/**
+ * 解析 workspaceRegistry 条目的主目录。
+ * DSH 0.3 的 WorkspaceEntity 只有 defaultEnvironmentId（路径由 environments.mainDirectory 解析），
+ * `.path` 只是 api-workspace-controller 投影出的 WorkspaceView DTO 字段；保留 `.path` 兼容旧版与测试桩。
+ */
+export function resolveWorkspacePath(registry, workspace) {
+  const directPath = typeof workspace?.path === 'string' ? workspace.path.trim() : ''
+  if (directPath) {return directPath}
+  const environmentId = workspace?.defaultEnvironmentId
+  const environments = registry?.environments
+  if (!environmentId || typeof environments?.mainDirectory !== 'function') {return ''}
+  try {
+    const resolved = environments.mainDirectory(environmentId)
+    return typeof resolved === 'string' ? resolved.trim() : ''
+  } catch {
+    return ''
+  }
 }
 
 /**
@@ -30,7 +49,7 @@ export async function resolveSessionOptions(ctx, roots, log = () => {}) {
   if (registry && typeof registry.list === 'function') {
     try {
       for (const workspace of registry.list()) {
-        const root = typeof workspace?.path === 'string' ? workspace.path.trim() : ''
+        const root = resolveWorkspacePath(registry, workspace)
         if (!root) {continue}
         const key = normalizeRoot(root)
         const licensedRoot = licensedRootByKey.get(key)
@@ -43,13 +62,11 @@ export async function resolveSessionOptions(ctx, roots, log = () => {}) {
       log(`⚠️ workspaceRegistry 读取失败，连接选项回退到许可根：${error instanceof Error ? error.message : String(error)}`)
     }
   }
-  if (workspaces.length === 0) {
-    for (const root of roots) {
-      const key = normalizeRoot(root)
-      if (seenPaths.has(key)) {continue}
-      seenPaths.add(key)
-      workspaces.push({ workspaceId: computeWorkspaceId(root), workspaceName: path.basename(root) || root })
-    }
+  for (const root of roots) {
+    const key = normalizeRoot(root)
+    if (seenPaths.has(key)) {continue}
+    seenPaths.add(key)
+    workspaces.push({ workspaceId: computeWorkspaceId(root), workspaceName: path.basename(root) || root })
   }
 
   const agentPresets = []

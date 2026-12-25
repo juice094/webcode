@@ -200,3 +200,27 @@ test('manager shouldAdopt 守卫：端口健康但不满足条件时拒绝 adopt
   assert.equal(world.spawns.length, 0)
 })
 
+test('daemon：sync 尚在 allocatePort 空窗时收到 stop，不得在卸载后继续拉起子进程', async () => {
+  const world = fakeWorld()
+  const realHttpGet = world.httpGet
+  let releaseProbe
+  const probeGate = new Promise(resolve => { releaseProbe = resolve })
+  let firstProbeStarted = false
+  const httpGet = async (pathname, port) => {
+    if (!firstProbeStarted && port === 34567) {
+      firstProbeStarted = true
+      await probeGate
+    }
+    return realHttpGet(pathname, port)
+  }
+  const daemon = createWebcodeDaemon({
+    config: daemonConfig(), spawn: world.spawn, httpGet, log: silentLog, sessionStorePath: 'C:/data/s.json',
+  })
+  const syncPromise = daemon.sync(['C:/ws/agent-ops', 'C:/ws/react-weaver'])
+  while (!firstProbeStarted) {await new Promise(resolve => setTimeout(resolve, 5))}
+  const stopPromise = daemon.stop()
+  releaseProbe()
+  await Promise.all([syncPromise, stopPromise])
+  await daemon.sync(['C:/ws/other'])
+  assert.equal(world.spawns.length, 0, 'stop 后旧 sync 续体与后续 sync 均不得再 spawn')
+})
