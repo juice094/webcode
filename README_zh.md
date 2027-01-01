@@ -18,7 +18,7 @@
 
 ## 现在的 webcode
 
-- **工作区与角色会话**：每个浏览器标签独立选择本地工作区与 Agent 预设，初始化时加载该工作区的规则与技能。
+- **工作区与角色会话**：每个浏览器标签独立选择本地工作区与 Agent 预设；DSH 桥模式下宿主桥真实挂载所选 DSH preset，工具、系统规则与技能直接复用 DSH 单一来源，仅保留网页 JSON 代码块传输契约与审批/写锁。
 - **单 daemon、多会话**：多个标签、多个 Edge/Chrome 进程共享同一本地网关（`127.0.0.1:34567` 起），按标签持有独立 token。
 - **关闭即释放**：关闭标签即吊销该标签 token、释放写锁并持久化，共享端口继续供其它会话复用。
 - **本地工具与护栏**：文件读写/搜索、命令执行与 MCP 工具在本地运行，带分级命令审批、敏感文件保护与按根写锁。
@@ -30,7 +30,7 @@
 
 ### 方式 A：DeepSeek Harness（推荐主路径）
 
-1. 在 DSH 中打开「插件 → 添加插件」，直接粘贴 `https://github.com/juice094/webcode`（或本地仓库目录路径），按提示批准包构建脚本。启动 `dsh web` 后插件会自动拉起本地网关，并把浏览器扩展部署到 `%LOCALAPPDATA%\webcode\browser-extensions\bridge`（macOS/Linux 为对应用户数据目录，确切路径见启动日志中的「🧩 浏览器扩展已就绪」）。
+1. 安装 DSH 宿主桥 bundle：单一真源为 `dsh-ext` 仓 `packages/dsh-local-gateway`（子路径 `./webcode`，在 DSH 插件配置 `local-gateway-webcode` 中已默认启用 `capabilityBridge`），不再直接以本仓库根地址作为独立 DSH 插件安装（本仓已移除重复的宿主 bundle 副本）。启动 `dsh web` 后宿主 bundle 会自动拉起本地网关（读取本仓 `gateway-vscode/out/headless.js`），并把浏览器扩展部署到 `%LOCALAPPDATA%\webcode\browser-extensions\bridge`（确切路径见启动日志中的「🧩 浏览器扩展已就绪」）。
 2. 打开 `edge://extensions`（或 `chrome://extensions`），开启右上角「开发人员模式」，点击「加载解压缩的扩展」，选择上述 `bridge` 目录。
 3. 打开受支持的 AI 站点（如 DeepSeek）并刷新页面，点击工具栏中的 **webcode** 图标。
 4. 在 popup 中选择**工作区**与**角色**，点击「连接当前页面」，并在 DSH 弹出的配对确认卡中批准。
@@ -48,7 +48,7 @@
 | --- | --- |
 | `bridge-browser/` | 浏览器扩展（popup、页面桥接、工具执行回填、标签会话）。 |
 | `gateway-vscode/` | 共享本地 Gateway 引擎（配对、会话、MCP、本地工具）、headless 产物与 VS Code 宿主适配层。 |
-| `packages/dsh-webcode-gateway/` | 可直接通过本仓库地址安装的独立 DSH 宿主插件 bundle。 |
+| DSH 宿主桥（不在本仓重复存放） | 唯一真源在 `dsh-ext` 仓 `packages/dsh-local-gateway` 的 `./webcode` 子路径；本仓只保留网关引擎与浏览器扩展，避免双副本漂移。 |
 | `shared/` | 跨包协议常量、类型与共享配置。 |
 | `evals/` | 单元测试、端到端场景、Agent 评测与交互式 QA 工具。 |
 | `doc/` | 架构说明、使用指南、参考资料与归档文档。 |

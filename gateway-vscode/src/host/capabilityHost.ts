@@ -1,18 +1,20 @@
 /**
- * 宿主能力面接口与 DSH loopback 客户端（方案 A：webcode 作为同后端差异化管线）。
+ * 宿主能力面接口与 DSH loopback 客户端（DSH 原生复用路线）。
  *
  * 分工：
- * - 提示词契约、配对、根绑定与按根写锁留在 webcode；
- * - 项目规则（全挂载根）、技能目录与业务工具执行经 loopback 桥复用 DSH 运行时；
- * - 桥未配置、超时或返回非 200 时返回 null，由调用方回退本地实现（保底可用）。
+ * - 提示词传输契约（JSON 代码块协议）、配对、根绑定、审批预检与按根写锁留在 webcode；
+ * - 工具 schema（tools.getAll）、工具执行（tools.execute 于挂载了所选 preset 的桥 Agent）、
+ *   预设系统提示段与工作区/用户全局规则全部由宿主 DSH 单一来源提供；
+ * - 桥未配置、超时或返回非 200 时返回 null，由调用方给出明确错误（绝不回退本地重跑命令）。
  */
+import crypto from 'node:crypto';
 import http from 'node:http';
 
-import type { LocalTool, ToolExecutionContext, ToolResult } from '../tools/types';
+import type { ToolExecutionContext, ToolResult } from '../tools/types';
 import type { Logger } from './types';
 
 export const DSH_CAPABILITY_HOST_DEFAULTS = {
-    timeoutMs: 30_000,
+    timeoutMs: 150_000,
     maxBodyBytes: 256 * 1024,
     maxResponseBytes: 4 * 1024 * 1024,
 } as const;
@@ -21,15 +23,12 @@ export const DSH_CAPABILITY_HOST_DEFAULTS = {
 export const HOST_TOKEN_HEADER = 'x-webcode-host-token';
 export const CAPABILITY_BRIDGE_MODE = 'bridge';
 
-const BRIDGED_TOOL_NAMES = new Set([
-    'read_file', 'write_file', 'edit_file', 'execute_command', 'search_files', 'search_code'
-]);
-
 const WORKSPACE_REQUIRED_TOOL_NAMES = new Set([
-    'read_file', 'read_files', 'write_file', 'edit_file', 'execute_command', 'search_files', 'search_code'
+    'read_file', 'read_files', 'write_file', 'edit_file', 'execute_command', 'search_files', 'search_code', 'run_code'
 ]);
 
 const HOST_CONTEXT_ROUTE = '/v1/host/context';
+const HOST_TOOLS_ROUTE = '/v1/host/tools';
 const HOST_EXECUTE_ROUTE = '/v1/host/execute';
 
 export interface HostSkillSummary {
@@ -41,26 +40,41 @@ export interface HostSkillSummary {
 
 export interface HostContextPayload {
     rulesMarkdown?: string;
-    /** Present when the host offers session roles; describes the selected DSH agent preset. */
+    /** Preset system-prompt sections rendered by the host runtime. */
     roleMarkdown?: string;
     skills?: HostSkillSummary[];
 }
 
+export interface HostToolSchema {
+    name: string;
+    description: string;
+    inputSchema: Record<string, unknown>;
+    annotations?: Record<string, unknown>;
+}
+
+export interface HostScopeInput {
+    roots: readonly string[];
+    primaryRoot: string | null;
+    agentPreset?: string;
+    sessionToken?: string;
+}
+
 export interface CapabilityHost {
     readonly mode: 'local' | 'bridge';
-    fetchContext?(input: {
-        roots: readonly string[];
-        primaryRoot: string | null;
-        agentPreset?: string;
-    }): Promise<HostContextPayload | null>;
-    executeTool?(input: {
+    fetchContext?(input: HostScopeInput): Promise<HostContextPayload | null>;
+    fetchTools?(input: HostScopeInput): Promise<HostToolSchema[] | null>;
+    executeTool?(input: HostScopeInput & {
         name: string;
         args: Record<string, unknown>;
-        roots: readonly string[];
-        primaryRoot: string | null;
-        agentPreset?: string;
         signal?: AbortSignal;
     }): Promise<ToolResult | null>;
+}
+
+/** 会话 token 的单向摘要，作为宿主桥桥 Agent 的缓存键（不把原始 bearer token 发给执行层日志）。 */
+export function bridgeSessionKey(sessionToken?: string): string | undefined {
+    return typeof sessionToken === 'string' && sessionToken !== ''
+        ? crypto.createHash('sha256').update(sessionToken).digest('hex').slice(0, 32)
+        : undefined;
 }
 
 function isLoopbackUrl(value: string): boolean {
@@ -73,7 +87,7 @@ function isLoopbackUrl(value: string): boolean {
     }
 }
 
-function postJson<T>(url: string, token: string, body: unknown): Promise<T> {
+function postJson<T>(url: string, token: string, body: unknown, timeoutMs = DSH_CAPABILITY_HOST_DEFAULTS.timeoutMs): Promise<T> {
     return new Promise<T>((resolve, reject) => {
         const payload = JSON.stringify(body);
         if (Buffer.byteLength(payload, 'utf8') > DSH_CAPABILITY_HOST_DEFAULTS.maxBodyBytes) {
@@ -87,7 +101,7 @@ function postJson<T>(url: string, token: string, body: unknown): Promise<T> {
                 'content-length': Buffer.byteLength(payload, 'utf8'),
                 [HOST_TOKEN_HEADER]: token,
             },
-            timeout: DSH_CAPABILITY_HOST_DEFAULTS.timeoutMs,
+            timeout: timeoutMs,
         }, (res) => {
             let raw = '';
             res.setEncoding('utf8');
@@ -115,6 +129,42 @@ function postJson<T>(url: string, token: string, body: unknown): Promise<T> {
     });
 }
 
+function scopeBody(input: HostScopeInput): Record<string, unknown> {
+    const sessionKey = bridgeSessionKey(input.sessionToken);
+    return {
+        roots: [...input.roots],
+        primaryRoot: input.primaryRoot,
+        ...(input.agentPreset ? { agentPreset: input.agentPreset } : {}),
+        ...(sessionKey ? { sessionKey } : {}),
+    };
+}
+
+function parseHostToolSchema(item: unknown): HostToolSchema | null {
+    if (!item || typeof item !== 'object') {return null;}
+    const row = item as Record<string, unknown>;
+    if (typeof row.name !== 'string' || row.name.trim() === '') {return null;}
+    return {
+        name: row.name,
+        description: typeof row.description === 'string' ? row.description : '',
+        inputSchema: (row.parameters && typeof row.parameters === 'object'
+            ? row.parameters
+            : { type: 'object', properties: {} }) as Record<string, unknown>,
+        ...(row.annotations && typeof row.annotations === 'object'
+            ? { annotations: row.annotations as Record<string, unknown> }
+            : {}),
+    };
+}
+
+function parseHostToolSchemas(payload: { tools?: unknown } | null | undefined): HostToolSchema[] {
+    if (!Array.isArray(payload?.tools)) {return [];}
+    const schemas: HostToolSchema[] = [];
+    for (const item of payload.tools) {
+        const schema = parseHostToolSchema(item);
+        if (schema) {schemas.push(schema);}
+    }
+    return schemas;
+}
+
 /**
  * 创建 DSH 能力宿主。仅在 mode=bridge 且地址为 loopback、令牌非空时启用。
  */
@@ -138,65 +188,37 @@ export function createDshCapabilityHost(options: {
         mode: CAPABILITY_BRIDGE_MODE,
         async fetchContext(input) {
             try {
-                return await postJson<HostContextPayload>(`${base}${HOST_CONTEXT_ROUTE}`, token, input);
+                return await postJson<HostContextPayload>(`${base}${HOST_CONTEXT_ROUTE}`, token, scopeBody(input));
             } catch (error) {
-                options.logger.warn(`Capability context fetch failed, falling back to local rules: ${String(error)}`);
+                options.logger.warn(`Capability context fetch failed: ${String(error)}`);
+                return null;
+            }
+        },
+        async fetchTools(input) {
+            try {
+                const payload = await postJson<{ tools?: unknown }>(`${base}${HOST_TOOLS_ROUTE}`, token, scopeBody(input));
+                return parseHostToolSchemas(payload);
+            } catch (error) {
+                options.logger.warn(`Capability tools fetch failed: ${String(error)}`);
                 return null;
             }
         },
         async executeTool(input) {
             try {
                 return await postJson<ToolResult>(`${base}${HOST_EXECUTE_ROUTE}`, token, {
+                    ...scopeBody(input),
                     name: input.name,
                     arguments: input.args,
-                    roots: input.roots,
-                    primaryRoot: input.primaryRoot,
-                    ...(input.agentPreset ? { agentPreset: input.agentPreset } : {}),
                 });
             } catch (error) {
-                options.logger.warn(`Capability tool bridge failed for ${input.name}, falling back to local tool: ${String(error)}`);
+                options.logger.warn(`Capability tool bridge failed for ${input.name}: ${String(error)}`);
                 return null;
             }
         },
     };
 }
 
-/**
- * 包装业务工具：桥可用时转发到 DSH 原生工具，桥失败回退原本地实现。
- * definition 与 assessRisk 原样保留，配对根绑定、命令审批预检与按根写锁不变。
- */
-export function wrapToolsWithCapabilityHost(
-    tools: Map<string, LocalTool>,
-    capabilities?: CapabilityHost
-): Map<string, LocalTool> {
-    if (capabilities?.mode !== CAPABILITY_BRIDGE_MODE || capabilities.executeTool === undefined) {
-        return tools;
-    }
-    const hostCapabilities = capabilities;
-    const wrapped = new Map(tools);
-    for (const [name, tool] of tools) {
-        if (!BRIDGED_TOOL_NAMES.has(name)) {
-            continue;
-        }
-        wrapped.set(name, {
-            ...tool,
-            execute: async (args, context, signal) => {
-                const remote = await hostCapabilities.executeTool?.({
-                    name,
-                    args,
-                    roots: context.workspaceRoots ?? (context.workspaceRoot ? [context.workspaceRoot] : []),
-                    primaryRoot: context.workspaceRoot,
-                    ...(context.agentPreset ? { agentPreset: context.agentPreset } : {}),
-                    signal,
-                });
-                return remote ?? tool.execute(args, context, signal);
-            },
-        });
-    }
-    return wrapped;
-}
-
-/** 拉取宿主上下文（全挂载根规则 + 统一技能目录）；未启用或失败返回 null。 */
+/** 拉取宿主上下文（DSH preset 系统提示 + DSH 基线规则 + 技能目录）；未启用或失败返回 null。 */
 export async function fetchHostContext(context: ToolExecutionContext): Promise<HostContextPayload | null> {
     if (!context.capabilities?.fetchContext) {
         return null;
@@ -205,7 +227,8 @@ export async function fetchHostContext(context: ToolExecutionContext): Promise<H
     return context.capabilities.fetchContext({
         roots,
         primaryRoot: context.workspaceRoot,
-        ...(context.agentPreset ? { agentPreset: context.agentPreset } : {})
+        ...(context.agentPreset ? { agentPreset: context.agentPreset } : {}),
+        ...(context.sessionToken ? { sessionToken: context.sessionToken } : {}),
     });
 }
 
@@ -214,17 +237,24 @@ export function isWorkspaceRequiredTool(name: string): boolean {
     return WORKSPACE_REQUIRED_TOOL_NAMES.has(name);
 }
 
-/** 把宿主返回的项目规则与技能目录合并为初始化段落。 */
+/** 把宿主返回的预设系统提示、DSH 规则基线与技能目录合并为初始化段落（单一技能清单）。 */
 export function formatHostProjectRules(payload: HostContextPayload): string {
     const parts: string[] = [];
     if (typeof payload.roleMarkdown === 'string' && payload.roleMarkdown.trim() !== '') {
-        parts.push(payload.roleMarkdown.trim());
+        parts.push(`# Session System Instructions\n\n${payload.roleMarkdown.trim()}`);
     }
     if (typeof payload.rulesMarkdown === 'string' && payload.rulesMarkdown.trim() !== '') {
         parts.push(payload.rulesMarkdown.trim());
     }
     if (Array.isArray(payload.skills) && payload.skills.length > 0) {
-        const lines = ['# Host Skills', 'Additional skills registered in the host runtime:', ''];
+        const hasPaths = payload.skills.some(skill => typeof skill.path === 'string' && skill.path !== '');
+        const lines = [
+            '# Available Skills',
+            hasPaths
+                ? 'Skills registered in the host runtime. Read `skillFilePath` when present; otherwise load with the `skill` tool.'
+                : 'Load a skill\'s full instructions on demand with the `skill` tool (pass `{"name": "<skill name>"}`); do not guess skill contents:',
+            '',
+        ];
         for (const skill of payload.skills) {
             lines.push(`- ${skill.name} — ${skill.description}`);
             if (skill.path) {

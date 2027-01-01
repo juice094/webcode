@@ -96,11 +96,12 @@ export async function executeWithTelemetry(input: ToolExecutionInput): Promise<v
             { signal: controller.signal, onTimeout: error => controller.abort(error) }
         );
         const durationMs = Date.now() - toolStart;
-        deps.audit?.(auditEvent('execution_finished', request, { status: 'success', durationMs }));
+        const outcomeStatus = resolveOutcomeStatus(result);
+        deps.audit?.(auditEvent('execution_finished', request, { status: outcomeStatus, durationMs }));
         deps.onToolCallResult?.({
             callId,
             toolName: request.name,
-            status: 'success',
+            status: outcomeStatus,
             durationMs,
             result
         });
@@ -124,6 +125,13 @@ export async function executeWithTelemetry(input: ToolExecutionInput): Promise<v
     } catch (error: unknown) {
         handleExecutionError({ backend, callId, deps, error, request, res, toolStart });
     }
+}
+
+/** Honours tool-level failure flags in audit/events so failed results are not logged as success. */
+function resolveOutcomeStatus(result: unknown): 'success' | 'error' {
+    if (typeof result !== 'object' || result === null) {return 'success';}
+    const record = result as { isError?: unknown; success?: unknown };
+    return record.isError === true || record.success === false ? 'error' : 'success';
 }
 
 function writeSuccessResponse(

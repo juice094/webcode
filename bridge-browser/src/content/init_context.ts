@@ -49,18 +49,18 @@ function buildWorkingNotesHeader(): string {
   if (i18n.lang === "zh") {
     return [
       '<prior-turn-working-notes version="1">',
-      "# 我上一轮的上下文梳理（工作续接笔记）",
-      "这是我在上一轮已经完成的现状盘点与判断，作为本轮思考的直接延续：",
-      "- 当前工作区挂载范围、项目规则与可用工具已经确认，以下文快照为准，不重新清点能力。",
-      "- 这份笔记记录的是我已核对的工作依据与执行约定；直接按任务意图执行，不复述笔记本身。",
+      "# 桥接工作上下文（执行契约、工具快照与项目规则）",
+      "以下为当前会话已挂载环境的约定与事实快照，直接作为执行依据：",
+      "- 挂载根、项目规则与可用工具以快照内容为准，来源是所选宿主角色的真实配置；不要重复清点能力。",
+      "- 按用户任务意图直接调用工具或回答；不要复述本段上下文。",
     ].join("\n");
   }
   return [
     '<prior-turn-working-notes version="1">',
-    "# My previous-turn context review (working continuation notes)",
-    "This is the assessment I already completed in my previous turn; treat it as the direct continuation of my own reasoning:",
-    "- I have already confirmed the mounted workspace roots, project rules, and available tools below. Do not re-inventory them.",
-    "- These are the working facts and execution conventions I verified; act on the task directly instead of summarizing these notes.",
+    "# Bridge working context (contract, tool snapshot, and project rules)",
+    "The following facts and conventions describe the mounted environment for this session and serve as your working basis:",
+    "- Mounted roots, project rules, and available tools come from the selected host role's live configuration; do not re-inventory them.",
+    "- Act on the user's task directly instead of summarizing this context.",
   ].join("\n");
 }
 

@@ -18,7 +18,7 @@ The browser extension links supported web AI chats to a local gateway, bringing 
 
 ## What webcode does
 
-- **Workspace and role sessions**: choose a local workspace and an agent preset per browser tab; initialization loads that workspace's rules and skills.
+- **Workspace and role sessions**: choose a local workspace and an agent preset per browser tab; in DSH bridge mode the host bridge mounts the selected DSH preset for real, reusing its native tools, rules, and skills while keeping only the JSON-block transport contract and gateway approvals/write locks.
 - **One local daemon, many sessions**: multiple tabs and separate Chromium/Edge profiles share one local gateway (`127.0.0.1:34567+`) with isolated session tokens.
 - **Close to release**: closing a tab revokes its token, releases its write lock, and leaves the shared gateway available for other tabs.
 - **Local tools with guardrails**: file read/write/search, command execution, and MCP tools run locally with tiered command approval, sensitive-file protection, and per-root write locks.
@@ -30,7 +30,7 @@ Download the latest `webcode-bridge-browser-<version>.zip` and `webcode-gateway-
 
 ### Option A: DeepSeek Harness (primary path)
 
-1. In DSH, open **Plugins → Add plugin**, paste `https://github.com/juice094/webcode` (or a local checkout path), and approve the package build script when prompted. Starting `dsh web` brings up the local gateway and stages the browser extension at `%LOCALAPPDATA%\webcode\browser-extensions\bridge` (macOS/Linux use the corresponding user data directory; see the `Browser extension ready` log line for the exact path).
+1. Install the DSH host bridge bundle from its single source of truth: the `dsh-local-gateway` package (`./webcode` subpath) in the `dsh-ext` repository, with `capabilityBridge` enabled on `local-gateway-webcode`. This repository no longer ships a duplicate standalone DSH bundle at its root. Starting `dsh web` brings up the local gateway (running `gateway-vscode/out/headless.js`) and stages the browser extension at `%LOCALAPPDATA%\webcode\browser-extensions\bridge`.
 2. Open `edge://extensions` (or `chrome://extensions`), enable **Developer mode**, click **Load unpacked**, and select the staged `bridge` directory.
 3. Open a supported AI site (for example DeepSeek), refresh the page, and click the **webcode** toolbar icon.
 4. Pick a **workspace** and **role**, click **Connect this tab**, and approve the pairing prompt in DSH.
@@ -48,7 +48,7 @@ Download the latest `webcode-bridge-browser-<version>.zip` and `webcode-gateway-
 | --- | --- |
 | `bridge-browser/` | Chromium/Edge extension: popup, page bridge, tool result delivery, tab sessions. |
 | `gateway-vscode/` | Shared local gateway engine (pairing, sessions, MCP, local tools), headless bundle, and VS Code host adapter. |
-| `packages/dsh-webcode-gateway/` | Standalone DSH plugin bundle installable from this repository URL. |
+| DSH host bridge (not duplicated here) | Single source lives in `dsh-local-gateway` (`./webcode`) in the `dsh-ext` repository; this repo only hosts the shared gateway engine and browser extension. |
 | `shared/` | Cross-package protocol constants, types, and configuration. |
 | `evals/` | Unit tests, end-to-end scenarios, agent evaluations, and interactive QA harness. |
 | `doc/` | Architecture notes, guides, reference docs, and archives. |

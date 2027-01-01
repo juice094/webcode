@@ -31,7 +31,14 @@ export const WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
     'run_in_terminal',
     'edit_file',
     'write_file',
-    'terminal_session'
+    'terminal_session',
+    'run_code',
+    // DSH 原生工具名（桥模式直接暴露宿主工具名）：
+    'pwsh',
+    'bash',
+    'write',
+    'edit',
+    'apply_patch'
 ]);
 
 export function isWriteLockedTool(name: string): boolean {

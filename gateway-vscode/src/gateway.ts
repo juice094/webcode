@@ -10,7 +10,7 @@ import { SkillManager } from './skillManager';
 import { TerminalSessionManager } from './terminalSessionManager';
 import { GatewayWatchdog } from './gateway/watchdog';
 import { createDefaultGatewayHostServices, type ExtensionVersionSource, type GatewayHostServices, type Logger } from './host/types';
-import { wrapToolsWithCapabilityHost } from './host/capabilityHost';
+import { BridgeToolSessionStore } from './host/bridgeToolSessionStore';
 import { createLocalToolMap, type LocalTool, type ToolDefinition, type ToolExecutionContext } from './tools';
 import { issueBridgeCodeForLaunch } from './gateway/bridgeRoute';
 import { BridgeSessionManager, DEFAULT_BRIDGE_CODE_TTL_MS, type BridgeSessionRecord } from './gateway/bridgeSession';
@@ -57,6 +57,7 @@ export class GatewayManager {
     private toolRouter = new Map<string, RemoteToolRoute>();
     private connectedClients: ConnectedClient[] = [];
     private localTools: Map<string, LocalTool> = createLocalToolMap();
+    private readonly bridgeTools: BridgeToolSessionStore;
     private logger: Logger;
     private extensionPath: string;
     private context: ExtensionVersionSource;
@@ -105,7 +106,7 @@ export class GatewayManager {
     private readonly sessionMaintenance = new SessionMaintenance(this.bridgeSessionManager, this.writeLock, {
         log: message => this.log(message),
         error: (message, err) => this.error(message, err),
-        onRevoked: (tokens, reason) => this.events.sessionRevoked(tokens, reason),
+        onRevoked: (tokens, reason) => { this.events.sessionRevoked(tokens, reason); tokens.forEach(t => this.bridgeTools.forget(t)); },
         getLicensedRoots: () => this.host.workspace.getWorkspaceRoots()
     });
     private readonly watchdog = new GatewayWatchdog({
@@ -132,9 +133,9 @@ export class GatewayManager {
         this.events = createGatewayEventWiring(hooks.eventStream, (message, error) => this.error(message, error));
         this.fixedGatewayInstanceId = hooks.gatewayInstanceId ?? null;
         this.host = hooks.host ?? createDefaultGatewayHostServices();
+        this.bridgeTools = new BridgeToolSessionStore(this.host, () => this.commandAllowedRoots);
         this.sessionControlToken = hooks.sessionControlToken;
         this.applySessionState = hooks.applySessionState;
-        this.localTools = wrapToolsWithCapabilityHost(this.localTools, this.host.capabilities);
         this.bridgeSessionManager.setOnSessionsChanged(() => this.sessionMaintenance.persist());
         this.skillManager = new SkillManager(logger, extensionPath, () => this.host.workspace.getWorkspaceFolders());
         this.terminalSessionManager = new TerminalSessionManager(logger, this.host.terminal);
@@ -200,21 +201,17 @@ export class GatewayManager {
     /** Tool calls running right now (notification only, never replayed). */
     getInFlightToolCalls(): InFlightToolCall[] { return this.inFlightCalls.snapshot(); }
 
-    private toolDefinitionSources(): ToolDefinitionSources {
+    private toolDefinitionSources(session?: BridgeSessionRecord | null): ToolDefinitionSources {
+        const { commandShellPath, commandExecutionMs, commandExecutionMaxMs } = this;
         return {
-            localTools: this.localTools,
-            toolRouter: this.toolRouter,
-            terminalAvailable: this.host.terminal.available,
-            context: {
-                commandShellPath: this.commandShellPath,
-                commandExecutionMs: this.commandExecutionMs,
-                commandExecutionMaxMs: this.commandExecutionMaxMs
-            }
+            localTools: this.bridgeTools.localToolsForSession(this.localTools, session),
+            toolRouter: this.bridgeTools.enabled() ? new Map<string, RemoteToolRoute>() : this.toolRouter,
+            terminalAvailable: this.host.terminal.available, context: { commandShellPath, commandExecutionMs, commandExecutionMaxMs }
         };
     }
 
-    private getToolDefinition(name: string): ToolDefinition | null {
-        return findToolDefinition(this.toolDefinitionSources(), name);
+    private getToolDefinition(name: string, session?: BridgeSessionRecord | null): ToolDefinition | null {
+        return findToolDefinition(this.toolDefinitionSources(session), name);
     }
 
     private log(message: string) {
@@ -237,8 +234,8 @@ export class GatewayManager {
             commandExecutionMs: this.commandExecutionMs, commandExecutionMaxMs: this.commandExecutionMaxMs,
             commandDenyRules: this.commandDenyRules, commandAllowRules: this.commandAllowRules,
             commandRequireApproval: this.commandRequireApproval,
-            listTools: () => listToolDefinitions(this.toolDefinitionSources()),
-            getToolDefinition: (name: string) => this.getToolDefinition(name),
+            listTools: () => listToolDefinitions(this.toolDefinitionSources(session)),
+            getToolDefinition: (name) => this.getToolDefinition(name, session), refreshBridgeTools: () => this.bridgeTools.refresh(session),
         });
     }
 
@@ -320,9 +317,13 @@ export class GatewayManager {
             concurrencyGate: this.toolConcurrencyGate,
             createToolExecutionContext: session => this.createToolExecutionContext(session),
             error: this.error.bind(this),
-            getCompressionPolicy: () => readToolResultCompressionPolicy(this.host.config),
+            getCompressionPolicy: () => this.bridgeTools.enabled()
+                ? { mode: 'off' as const, maxResultChars: 12_000 }
+                : readToolResultCompressionPolicy(this.host.config),
             getToolCallTimeoutMs: () => this.toolCallMs,
-            getToolDefinition: (name: string) => this.getToolDefinition(name),
+            getToolDefinition: (name: string, session?: BridgeSessionRecord | null) => this.getToolDefinition(name, session),
+            getSessionLocalTools: session => this.bridgeTools.localToolsForSession(this.localTools, session),
+            ensureSessionTools: session => this.bridgeTools.ensure(session),
             getWorkspaceRoot: () => this.host.workspace.getPrimaryWorkspaceRoot(),
             getSystemUpdate: (sessionToken, toolName) => this.systemUpdates.consume(sessionToken, toolName, this.host.sessionOptions),
             localTools: this.localTools,

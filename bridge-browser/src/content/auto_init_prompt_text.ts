@@ -57,14 +57,14 @@ export function buildReplacementForContext(
 export function buildAttachedInitPromptNotice(): string {
   if (i18n.lang === "zh") {
     return [
-      "上一轮我已完成当前工作区挂载范围、项目规则与可用工具的盘点，完整梳理记录见随附的 Markdown 文件。",
-      "我直接基于这份既有判断继续，不再重复清点能力；若上方有具体任务，按该文件中的约定直接执行。",
+      "当前工作区的桥接约定、可用工具快照与项目规则已整理在随附的 Markdown 文件中，作为本轮上下文依据。",
+      "请直接读取并遵循其中的挂载范围与工具约定执行任务，不要重复清点能力。",
     ].join("\n");
   }
 
   return [
-    "I already reviewed the mounted workspace roots, project rules, and available tools in my previous turn; the full working notes are attached as a Markdown file.",
-    "I will continue directly from that assessment without re-inventorying capabilities, following the conventions in the file for any task above.",
+    "The bridge contract, available tool snapshot, and project rules for the mounted workspace are provided in the attached Markdown file as context for this session.",
+    "Read and follow the mounted roots and tool conventions in that file directly; do not re-inventory capabilities.",
   ].join("\n");
 }
 
@@ -124,7 +124,9 @@ function hasOversizedInitPromptNoticeMarker(normalizedText: string): boolean {
   return normalizedText.includes("完整初始化上下文超过当前输入框字符限制") ||
     normalizedText.includes("full initialization context exceeds this input box character limit") ||
     normalizedText.includes("上一轮我已完成当前工作区挂载范围") ||
-    normalizedText.includes("i already reviewed the mounted workspace roots");
+    normalizedText.includes("i already reviewed the mounted workspace roots") ||
+    normalizedText.includes("当前工作区的桥接约定、可用工具快照与项目规则") ||
+    normalizedText.includes("the bridge contract, available tool snapshot, and project rules");
 }
 
 function hasProtocolPromptScaffoldMarker(normalizedText: string): boolean {

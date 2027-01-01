@@ -25,7 +25,9 @@ export type ToolCallWiringDeps = {
     error: GatewayErrorLogger;
     getCompressionPolicy?: () => CompressionPolicy;
     getToolCallTimeoutMs?: () => number;
-    getToolDefinition: (name: string) => ToolDefinition | null;
+    getToolDefinition: (name: string, session?: BridgeSessionRecord | null) => ToolDefinition | null;
+    getSessionLocalTools?: (session?: BridgeSessionRecord | null) => Map<string, LocalTool> | undefined;
+    ensureSessionTools?: (session?: BridgeSessionRecord | null) => Promise<void>;
     getWorkspaceRoot: () => string | null;
     getSystemUpdate?: (sessionToken: string | undefined, toolName: string) => string | undefined;
     localTools: Map<string, LocalTool>;
@@ -48,6 +50,8 @@ export function createToolCallOptions(deps: ToolCallWiringDeps): ToolCallHandler
         getToolCallTimeoutMs: deps.getToolCallTimeoutMs,
         getCompressionPolicy: deps.getCompressionPolicy,
         getToolDefinition: deps.getToolDefinition,
+        ...(deps.getSessionLocalTools ? { getSessionLocalTools: deps.getSessionLocalTools } : {}),
+        ...(deps.ensureSessionTools ? { ensureSessionTools: deps.ensureSessionTools } : {}),
         getWorkspaceRoot: deps.getWorkspaceRoot,
         getSystemUpdate: deps.getSystemUpdate,
         localTools: deps.localTools,

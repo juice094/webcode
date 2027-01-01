@@ -21,10 +21,16 @@ import type { LocalTool, ToolExecutionContext, ToolResult } from '../tools';
 suite('WriteLock', () => {
     test('write-class table covers exactly the mutating local tools', () => {
         assert.deepStrictEqual([...WRITE_TOOL_NAMES].sort(), [
+            'apply_patch',
+            'bash',
+            'edit',
             'edit_file',
             'execute_command',
+            'pwsh',
+            'run_code',
             'run_in_terminal',
             'terminal_session',
+            'write',
             'write_file'
         ]);
         assert.strictEqual(isWriteLockedTool('write_file'), true);

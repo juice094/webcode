@@ -32,7 +32,7 @@ Download the latest `webcode-bridge-browser-<version>.zip` and `webcode-gateway-
 
 ### Option A: DeepSeek Harness (primary path)
 
-1. In DSH, open **Plugins → Add plugin**, paste `https://github.com/juice094/webcode` (or a local checkout path), and approve the package build script when prompted. Starting `dsh web` brings up the local gateway and stages the browser extension at `%LOCALAPPDATA%\webcode\browser-extensions\bridge` (macOS/Linux use the corresponding user data directory; see the `Browser extension ready` log line for the exact path).
+1. Install the DSH host bridge bundle from the `dsh-local-gateway` package (`./webcode` subpath) in the `dsh-ext` repository; this repo no longer ships a duplicate standalone DSH bundle. Starting `dsh web` brings up the local gateway and stages the browser extension at `%LOCALAPPDATA%\webcode\browser-extensions\bridge`.
 2. Open `edge://extensions` (or `chrome://extensions`), enable **Developer mode**, click **Load unpacked**, and select the staged `bridge` directory.
 3. Open a supported AI site (for example DeepSeek), refresh the page, and click the **webcode** toolbar icon.
 4. Pick a **workspace** and **role**, click **Connect this tab**, and approve the pairing prompt in DSH.
@@ -50,7 +50,7 @@ Download the latest `webcode-bridge-browser-<version>.zip` and `webcode-gateway-
 | --- | --- |
 | `bridge-browser/` | Chromium/Edge extension: popup, page bridge, tool result delivery, tab sessions. |
 | `gateway-vscode/` | Shared local gateway engine (pairing, sessions, MCP, local tools), headless bundle, and VS Code host adapter. |
-| `packages/dsh-webcode-gateway/` | Standalone DSH plugin bundle installable from this repository URL. |
+| DSH host bridge | Single source in `dsh-ext` `dsh-local-gateway` (`./webcode`); not duplicated here. |
 | `shared/` | Cross-package protocol constants, types, and configuration. |
 | `evals/` | Unit tests, end-to-end scenarios, agent evaluations, and interactive QA harness. |
 | `doc/` | Architecture notes, guides, reference docs, and archives. |
@@ -122,7 +122,7 @@ Licensed under the [MIT License](LICENSE). Original copyright belongs to three-w
 
 ### 方式 A：DeepSeek Harness（推荐主路径）
 
-1. 在 DSH 中打开「插件 → 添加插件」，直接粘贴 `https://github.com/juice094/webcode`（或本地仓库目录路径），按提示批准包构建脚本。启动 `dsh web` 后插件会自动拉起本地网关，并把浏览器扩展部署到 `%LOCALAPPDATA%\webcode\browser-extensions\bridge`（macOS/Linux 为对应用户数据目录，确切路径见启动日志中的「🧩 浏览器扩展已就绪」）。
+1. 安装 DSH 宿主桥 bundle：唯一真源为 `dsh-ext` 仓 `packages/dsh-local-gateway`（`./webcode` 子路径），本仓不再重复分发独立宿主 bundle。启动 `dsh web` 后自动拉起本地网关并把浏览器扩展部署到 `%LOCALAPPDATA%\webcode\browser-extensions\bridge`。
 2. 打开 `edge://extensions`（或 `chrome://extensions`），开启右上角「开发人员模式」，点击「加载解压缩的扩展」，选择上述 `bridge` 目录。
 3. 打开受支持的 AI 站点（如 DeepSeek）并刷新页面，点击工具栏中的 **webcode** 图标。
 4. 在 popup 中选择**工作区**与**角色**，点击「连接当前页面」，并在 DSH 弹出的配对确认卡中批准。
@@ -140,7 +140,7 @@ Licensed under the [MIT License](LICENSE). Original copyright belongs to three-w
 | --- | --- |
 | `bridge-browser/` | 浏览器扩展（popup、页面桥接、工具执行回填、标签会话）。 |
 | `gateway-vscode/` | 共享本地 Gateway 引擎（配对、会话、MCP、本地工具）、headless 产物与 VS Code 宿主适配层。 |
-| `packages/dsh-webcode-gateway/` | 可直接通过本仓库地址安装的独立 DSH 宿主插件 bundle。 |
+| DSH 宿主桥 | 唯一真源在 `dsh-ext` 仓 `dsh-local-gateway`（`./webcode`），本仓不重复存放。 |
 | `shared/` | 跨包协议常量、类型与共享配置。 |
 | `evals/` | 单元测试、端到端场景、Agent 评测与交互式 QA 工具。 |
 | `doc/` | 架构说明、使用指南、参考资料与归档文档。 |

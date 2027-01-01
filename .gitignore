@@ -37,6 +37,7 @@ skills-lock.json
 /bridge-browser/public/generated/
 /bridge-browser/preview-dist/
 /evals/.playwright-cli/
+.webcode/
 
 # Local agent config, not part of the project
 CLAUDE.md

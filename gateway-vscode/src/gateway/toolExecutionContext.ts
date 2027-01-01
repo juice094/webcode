@@ -21,6 +21,7 @@ export interface ToolExecutionContextDeps {
     commandRequireApproval?: boolean;
     listTools: () => unknown;
     getToolDefinition: (name: string) => ToolDefinition | null;
+    refreshBridgeTools?: () => Promise<void>;
 }
 
 export function buildToolExecutionContext(deps: ToolExecutionContextDeps): ToolExecutionContext {
@@ -45,6 +46,7 @@ export function buildToolExecutionContext(deps: ToolExecutionContextDeps): ToolE
         terminalAvailable: host.terminal.available,
         listTools: deps.listTools,
         getToolDefinition: deps.getToolDefinition,
+        ...(deps.refreshBridgeTools ? { refreshBridgeTools: deps.refreshBridgeTools } : {}),
         capabilities: host.capabilities
     };
 }

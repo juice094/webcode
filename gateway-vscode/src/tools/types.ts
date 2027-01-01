@@ -68,6 +68,8 @@ export type ToolExecutionContext = {
     sessionOptions?: SessionOptionCatalog;
     /** 当前浏览器会话 token（用于按会话记录已注入的系统提示 section 版本）。 */
     sessionToken?: string;
+    /** 桥接模式下从宿主拉取并缓存本会话的 DSH 原生工具 schema。 */
+    refreshBridgeTools?: () => Promise<void>;
 };
 
 export type ToolDefinitionContext = {

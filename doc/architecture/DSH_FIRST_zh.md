@@ -18,7 +18,7 @@
        └─ 会话表：每个标签独立 token；写锁、审批、工具路由
             │
             ▼
-  packages / dsh-webcode-gateway（仓内独立 DSH bundle；亦兼容外部仓 dsh-local-gateway/webcode）
+  dsh-ext 仓 packages/dsh-local-gateway/webcode（DSH 宿主桥唯一真源，子路径 ./webcode）
        ├─ 读取 DSH 工作区注册表与 agentPresets 生成连接选项
        ├─ 用 DSH userQuestions 弹配对确认
        └─ 调 DSH 原始工具执行 webcode 工具调用
@@ -26,7 +26,7 @@
 
 - `bridge-browser/`：浏览器扩展源码与构建产物。
 - `gateway-vscode/`：可被 DSH 与 VS Code 宿主共用的 Gateway 引擎、headless 入口及旧 VS Code 适配层。
-- `packages/dsh-webcode-gateway/`：可直接通过 DSH「添加插件」粘贴本仓库根地址安装的独立宿主 bundle。
+- DSH 宿主桥 bundle（不在本仓重复存放）：唯一真源为 `dsh-ext` 仓 `packages/dsh-local-gateway`（子路径 `./webcode`），本仓只提供共享网关引擎、headless 入口与浏览器扩展。
 - `shared/`：跨包协议常量（端口范围、认证头、响应类型等）。浏览器扩展部署目录为 `%LOCALAPPDATA%/webcode/browser-extensions/bridge`（macOS/Linux 为对应用户数据目录）。
 
 ## 2. 连接流程
@@ -36,8 +36,8 @@
 3. **浏览器请求连接**：popup 调 `POST /v1/session/request`，提交 `requestOrigin`、所选 `workspaceId`、`agentPreset`。
 4. **DSH 确认**：`askViaDshUi` 向所有 live root agents 并发发 `userQuestions.ask` 配对卡；用户在哪个会话当前可见就在哪里回答，首个答案生效并取消其它会话的同一问题（DSH 的问题卡只显示在激活 Session 的输入区）。
 5. **会话绑定**：批准后 extension 以 launch code redeem 得到独立 token，写入当前标签的 `session_<tabId>`；网关会话含 `workspaceId`、`allowedWorkspaceIds`、`agentPreset`。
-6. **初始化上下文**：浏览器读取 `/v1/host/context` 和所选工作区规则/技能；上下文包含 `# Session Role` 的角色名称/说明与选中工作区的 `AGENTS.md` 等规则，不包含其它工作区规则。角色是元数据层，当前 webcode 仍运行自己的控制流与工具栈，不装配 DSH preset 的完整人格。
-7. **工具调用**：模型以 `{"mcp_action":"call","name":...,"arguments":{...}}` JSON 代码块请求工具；扩展提交 `/v1/tools/call` → Gateway → DSH 宿主桥 → 原生工具 → 结果回填网页模型。`read_file` 等映射到 DSH `read` 等工具时，必须借 live root Agent 的 preset scope（`tools.getAll(agent)` / `tools.execute({...,agent})`）；unscoped `ctx.tools` 根可能只有 PTC 的 `run_code`。
+6. **初始化上下文（复用 DSH 单一来源）**：浏览器通过 bootstrap 工具拉取宿主桥 `/v1/host/context` 与 `/v1/host/tools`。宿主桥按 `sessionKey` 创建并复用专属桥 Agent（`agents.create` + `agentPresets.mount(agentCtx, presetId)`，`meta.origin: 'subagent'`，沙箱基线 `workspace-write` 并为多挂载根登记 `registerWritableRoot`）。初始化上下文 = DSH preset 的 `systemPrompt.assemble` 段落 + 官方 `dsh-agent-instructions` 的 `loadBaselineInstructions`（含用户全局与父级 AGENTS 链）+ 同一份 DSH 技能目录（按 `skill` 工具名加载，不暴露绝对技能路径）。角色不再只是文案标签，而是真实挂载 DSH preset。
+7. **工具调用（原生透传、无本地回退双栈）**：快照的 Available Tools 即该 preset 桥 Agent 的 `tools.getAll(agent)`（含原生 `run_code`、`skill` 等；桥模式下不再并列暴露本地 `read_file`/`execute_command` 等平行工具）。模型以 `{"mcp_action":"call","name":...,"arguments":{...}}` JSON 代码块调用；扩展提交 `/v1/tools/call` → Gateway 按会话查宿主工具包装器 → 网关原有审批预检/写锁 → `/v1/host/execute` → `tools.execute({ calls, agent: bridgeAgent })`（参数不改写，结果 `isError` 原样回填）。桥 HTTP 超时/失败返回明确错误，**绝不回退本地重跑命令**；宿主桥单次超时 150s（覆盖原生 `run_code` 默认 120s），桥模式关闭二次 `smart` 结果截断（由 DSH 原生工具自身的输出上限与 footer 负责）。宿主插件源码唯一真源在 `dsh-ext` 仓 `packages/dsh-local-gateway/webcode/`（仓内原 `packages/dsh-webcode-gateway` 副本已清除）。
 
 ## 3. 多标签与多浏览器并发
 
@@ -64,13 +64,13 @@ pnpm --filter bridge-browser exec tsc --noEmit
 pnpm --filter bridge-browser test
 pnpm --filter bridge-browser run build   # dist/，含 popup bundle
 
-# Gateway + 旧 VS Code 宿主
+# Gateway + 旧 VS Code 宿主（compile-tests / test 会把 src 编译到 out/，含 dsh-local-gateway 在役 outDir 使用的 out/headless.js）
 pnpm --filter gateway-vscode test
-pnpm --filter gateway-vscode run build:headless   # 生成自包含 dist-headless/headless.js
+pnpm --filter gateway-vscode exec tsc -p . --outDir out   # 仅刷新 out/（含 out/headless.js），不跑单测
+pnpm --filter gateway-vscode run build:headless           # 仅独立打包路径需要：生成自包含 dist-headless/headless.js
 
-# 仓内独立 DSH 宿主 bundle
-node --test packages/dsh-webcode-gateway/test/*.test.mjs
-node packages/dsh-webcode-gateway/test/equivalence-gate.mjs
+# DSH 宿主桥 bundle 单测（在 dsh-ext 仓 packages/dsh-local-gateway 下运行）
+node --test test/*.test.mjs && node test/equivalence-gate.mjs && node test/protocol-gate.mjs
 ```
 
 本地真机验证要点：
@@ -78,7 +78,7 @@ node packages/dsh-webcode-gateway/test/equivalence-gate.mjs
 - 真实 Edge action popup（CDP 在当前 profile 激活 tab 后 `chrome.action.openPopup()`）可以从连接页走完配对确认，不应只测脚本 mock。
 - 两个标签同连后 `/v1/ping sessionCount=2`；关闭一个标签后变 1，另一标签 storage 与 status 保留。
 - 跨浏览器真机可用 `edge.exe --load-extension=<...>/dist --user-data-dir=<profile> --remote-debugging-port=<port>` 启动独立 profile；每次更新 dist 后需在该 profile 重载扩展。
-- 当前已确认边界：只读 `read_file` 真机通过；写工具、终端工具与其它角色的完整真机行为尚未验证。
+- 已验证边界（2027-01-01 DSH 原生复用改造）：单测与契约/等价闸全过；真实 DSH 隔离实例烟测已跑通 preset 挂载、原生 `read`（相对路径）、`skill` 按名加载、原生 `run_code` 与挂载根越界拒绝。**尚未验证**：重启生产 `dsh web` 后的真实浏览器 popup 配对、写工具与多标签并发回填——须在重启窗口按上述要点做端到端确认（未重启前新网关与内存中旧宿主桥协议不兼容，勿配对）。
 
 ## 6. 旧文档说明
 

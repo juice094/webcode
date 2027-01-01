@@ -178,7 +178,7 @@ export async function resolveWriteLockRoot(
         const { root: baseRoot, relativePath } = await resolveBaseTarget(
             roots,
             allowedDirectories,
-            args.path ?? DEFAULT_WRITE_LOCK_PATH,
+            args.path ?? args.file_path ?? args.workdir ?? DEFAULT_WRITE_LOCK_PATH,
             { allowEmptyAsRoot: true }
         );
         const absolutePath = path.resolve(baseRoot, relativePath);

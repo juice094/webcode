@@ -42,7 +42,9 @@ export type ToolCallHandlerOptions = {
     createToolExecutionContext: (session?: BridgeSessionRecord | null) => ToolExecutionContext;
     error: GatewayErrorLogger;
     getToolCallTimeoutMs?: () => number;
-    getToolDefinition: (name: string) => ToolDefinition | null;
+    getToolDefinition: (name: string, session?: BridgeSessionRecord | null) => ToolDefinition | null;
+    getSessionLocalTools?: (session?: BridgeSessionRecord | null) => Map<string, LocalTool> | undefined;
+    ensureSessionTools?: (session?: BridgeSessionRecord | null) => Promise<void>;
     getWorkspaceRoot: () => string | null;
     /** Returns an incremental system-prompt update to accompany the next tool result. */
     getSystemUpdate?: (sessionToken: string | undefined, toolName: string) => string | undefined;
@@ -80,7 +82,9 @@ export type ToolCallHandlerOptions = {
 export function createToolCallHandler(options: ToolCallHandlerOptions): express.RequestHandler {
     return async (req, res) => {
         const toolStart = Date.now();
-        const parsed = parseToolCallRequest(req.body, res, options);
+        const bridgeSession = (req as BridgeSessionRequest).bridgeSession;
+        await ensureSessionToolsReady(options, bridgeSession);
+        const parsed = parseToolCallRequest(req.body, res, options, bridgeSession);
 
         if (!parsed) {
             return;
@@ -97,7 +101,6 @@ export function createToolCallHandler(options: ToolCallHandlerOptions): express.
         // an in-flight snapshot key.
         const callId = parsed.internalCallId ?? randomUUID();
         const controller = new AbortController();
-        const bridgeSession = (req as BridgeSessionRequest).bridgeSession;
         const sessionToken = bridgeSession?.token;
         options.onToolCallStart?.({ callId, toolName: parsed.name, args: parsed.args, controller, sessionToken });
 
@@ -112,7 +115,7 @@ export function createToolCallHandler(options: ToolCallHandlerOptions): express.
         const deps = createExecutionDeps(options, compressionPolicy, sessionToken, parsed.name);
 
         try {
-            const localTool = options.localTools.get(parsed.name);
+            const localTool = findLocalToolForSession(options, bridgeSession, parsed.name);
             if (localTool) {
                 await executeLocalTool({
                     bridgeSession, callId, controller, deps, localTool, options, request: parsed, res, sessionToken, toolStart
@@ -182,16 +185,33 @@ function createExecutionDeps(
     };
 }
 
+async function ensureSessionToolsReady(
+    options: ToolCallHandlerOptions,
+    session: BridgeSessionRecord | undefined
+): Promise<void> {
+    if (options.ensureSessionTools) {await options.ensureSessionTools(session);}
+}
+
+function findLocalToolForSession(
+    options: ToolCallHandlerOptions,
+    session: BridgeSessionRecord | undefined,
+    name: string
+): LocalTool | undefined {
+    return options.getSessionLocalTools?.(session)?.get(name) ?? options.localTools.get(name);
+}
+
 /** S4：策略拒绝路径也要收尾 tool/call，保证每个调用都有对应结果事件。 */
 
 export function createToolPreflightHandler(options: ToolCallHandlerOptions): express.RequestHandler {
     return async (req, res) => {
-        const parsed = parseToolCallRequest(req.body, res, options);
+        const bridgeSession = (req as BridgeSessionRequest).bridgeSession;
+        await ensureSessionToolsReady(options, bridgeSession);
+        const parsed = parseToolCallRequest(req.body, res, options, bridgeSession);
         if (!parsed) {
             return;
         }
 
-        const localTool = options.localTools.get(parsed.name);
+        const localTool = findLocalToolForSession(options, bridgeSession, parsed.name);
         if (!localTool?.assessRisk) {
             return res.json({ risk: { level: 'allowed', reasons: [] } });
         }
@@ -308,7 +328,8 @@ function runGated(
 function parseToolCallRequest(
     body: unknown,
     res: Response,
-    options: ToolCallHandlerOptions
+    options: ToolCallHandlerOptions,
+    session?: BridgeSessionRecord | null
 ): ParsedToolCallRequest | null {
     const payload = body as (Partial<ToolExecutionTransportPayload> & { approval_token?: unknown }) | null;
 
@@ -324,7 +345,7 @@ function parseToolCallRequest(
 
     const name = payload.name;
     const rawArgs = payload.arguments ?? {};
-    const toolDefinition = options.getToolDefinition(name);
+    const toolDefinition = options.getToolDefinition(name, session);
 
     if (!toolDefinition) {
         sendToolError(res, 404, `Tool '${name}' not found.`);

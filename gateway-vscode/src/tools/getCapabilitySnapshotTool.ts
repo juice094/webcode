@@ -16,6 +16,10 @@ const DISCOVERY_TOOLS_NOTE =
     'or to refresh this list after MCP servers change; call `list_skills` to refresh the skill list. ' +
     'Both are on-demand queries, not a required pre-task step. Refreshed results override this inline snapshot.';
 
+const BRIDGE_SNAPSHOT_NOTE =
+    'All tools above are native tools of the selected host role. Call them by exact name with arguments matching their signatures. '
+    + 'Skills listed in the project rules section are loaded on demand with the `skill` tool (pass {"name": "<skill name>"}).';
+
 export const getCapabilitySnapshotTool: LocalTool = {
     serverId: 'internal',
     definition: {
@@ -28,12 +32,16 @@ export const getCapabilitySnapshotTool: LocalTool = {
         annotations: { readOnlyHint: true }
     },
     async execute(_args, context) {
+        if (context.refreshBridgeTools) {
+            await context.refreshBridgeTools();
+        }
+        const bridgeMode = context.capabilities?.mode === 'bridge';
         const roots = context.workspaceRoots ?? (context.workspaceRoot ? [context.workspaceRoot] : []);
         const groups = filterGroupsForRoots(context.listTools() as ToolGroup[], roots);
-        const skills = await context.skillManager.listSkills(context.skillDirectories);
+        const skills = bridgeMode ? [] : await context.skillManager.listSkills(context.skillDirectories);
         const workspaceSection = formatMountedWorkspaceRoots(roots, context.workspaceRoot);
         const workspaceCatalog = formatWorkspaceCatalogMarkdown(context.sessionOptions);
-        return textResult(`${workspaceSection}\n\n${formatCapabilitySnapshot(groups, skills)}`
+        return textResult(`${workspaceSection}\n\n${formatCapabilitySnapshot(groups, skills, bridgeMode)}`
             + (workspaceCatalog ? `\n\n${workspaceCatalog}` : ''));
     }
 };
@@ -70,7 +78,7 @@ function formatMountedWorkspaceRoots(roots: readonly string[], primaryRoot: stri
     return lines.join('\n');
 }
 
-function formatCapabilitySnapshot(groups: ToolGroup[], skills: SkillSummary[]): string {
+function formatCapabilitySnapshot(groups: ToolGroup[], skills: SkillSummary[], bridgeMode = false): string {
     const lines: string[] = ['# Available Tools', ''];
 
     for (const group of groups) {
@@ -79,6 +87,11 @@ function formatCapabilitySnapshot(groups: ToolGroup[], skills: SkillSummary[]): 
             lines.push(`- ${formatToolSignature(tool)} — ${tool.description}`);
         }
         lines.push('');
+    }
+
+    if (bridgeMode) {
+        lines.push(BRIDGE_SNAPSHOT_NOTE);
+        return lines.join('\n');
     }
 
     lines.push(DISCOVERY_TOOLS_NOTE, '', '# Available Skills', '');

@@ -66,10 +66,7 @@ jobs:
       - name: Run unit tests
         run: pnpm test
 
-      - name: Test standalone DSH plugin bundle
-        run: |
-          node --test packages/dsh-webcode-gateway/test/*.test.mjs
-          node packages/dsh-webcode-gateway/test/equivalence-gate.mjs
+      # DSH 宿主桥 bundle 单一真源位于 dsh-ext 仓 packages/dsh-local-gateway（子路径 ./webcode），其单测在 dsh-ext 运行。
 
       - name: Approval flow E2E
         env:
