@@ -9,7 +9,7 @@
 - **`read_file` 附件路由观察**：仅属本地 `read_file`/`attach_file` 路径（桥模式图片/文件由原生工具自身语义处理）。注：VS Code 本地栈已另有批量 `read_files` 工具（`tools/readFilesTool.ts`）。
 - **`capabilities_revision` 事件驱动刷新**：原设计针对本地能力快照；桥模式工作区选项变更已支持 `systemUpdate` 热推送，MCP/技能中途变化是否还需 revision 提示待定。
 - **`slow: true` 慢命令标注**：原针对本地 `execute_command` 批次；桥模式透传原生 `pwsh`/`run_code`，是否重述为原生命令标注待定。
-- `decisions/` 对应未决笔记：`D-20261102-41` / `-42` / `-43` 已附 2027-01-02 前提复核备注，`status` 保持 `open` 待拍板。
+- `decisions/` 中三条旧工具栈笔记（`D-20261102-41` / `-42` / `-43`）已于 2027-01-02 经宿主许可废止清理，改为 `status: closed` 留档。上文 #3/#6/#7 三项文档待办若要一并关闭或改向，同样需要宿主一句话确认。
 
 ## 2. 真机验证未覆盖项（2027-01-02 生产 E2E 之后）
 
