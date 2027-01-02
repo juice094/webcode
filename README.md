@@ -21,8 +21,7 @@ The browser extension links supported web AI chats to a local gateway, bringing 
 - **Workspace and role sessions**: choose a local workspace and an agent preset per browser tab; in DSH bridge mode the host bridge mounts the selected DSH preset for real, reusing its native tools, rules, and skills while keeping only the JSON-block transport contract and gateway approvals/write locks.
 - **One local daemon, many sessions**: multiple tabs and separate Chromium/Edge profiles share one local gateway (`127.0.0.1:34567+`) with isolated session tokens.
 - **Close to release**: closing a tab revokes its token, releases its write lock, and leaves the shared gateway available for other tabs.
-- **Local tools with guardrails**: file read/write/search, command execution, and MCP tools run locally with tiered command approval, sensitive-file protection, and per-root write locks.
-- **DSH-native or standalone VS Code**: use the gateway through a DeepSeek Harness host plugin, or install the VS Code extension directly.
+- **Native tool passthrough with guardrails**: in DSH bridge mode tools run as the selected preset's native DSH tools (no local fallback), behind gateway command approval, sensitive-file protection, and per-root write locks; standalone VS Code mode uses the gateway's local tools.
 
 ## Download and quick start
 
@@ -47,11 +46,11 @@ Download the latest `webcode-bridge-browser-<version>.zip` and `webcode-gateway-
 | Path | Responsibility |
 | --- | --- |
 | `bridge-browser/` | Chromium/Edge extension: popup, page bridge, tool result delivery, tab sessions. |
-| `gateway-vscode/` | Shared local gateway engine (pairing, sessions, MCP, local tools), headless bundle, and VS Code host adapter. |
+| `gateway-vscode/` | Shared local gateway engine (pairing, sessions, approvals/write locks, bridge tool adapters, VS Code local tools), `out/headless.js`, and VS Code host adapter. |
 | DSH host bridge (not duplicated here) | Single source lives in `dsh-local-gateway` (`./webcode`) in the `dsh-ext` repository; this repo only hosts the shared gateway engine and browser extension. |
 | `shared/` | Cross-package protocol constants, types, and configuration. |
 | `evals/` | Unit tests, end-to-end scenarios, agent evaluations, and interactive QA harness. |
-| `doc/` | Architecture notes, guides, reference docs, and archives. |
+| `doc/` | Current architecture notes, open items, and site-integration references (legacy docs moved outside the repo; git history retains them). |
 | `changelogs/` | Bilingual release notes (`en/` and `zh/`). |
 
 ## Development and checks
@@ -63,7 +62,8 @@ pnpm install
 pnpm --filter @webcode/shared run build
 
 pnpm lint                      # ESLint across the monorepo
-pnpm test                      # unit tests across packages
+pnpm test                      # unit tests (gateway-vscode tests use isolated out-test/, never touch live out/)
+pnpm --filter gateway-vscode run compile:runtime   # refresh live gateway-vscode/out/ (incl. out/headless.js)
 pnpm audit:shipped:strict      # verify no vulnerable module is inlined in the shipped bundle
 pnpm --filter gateway-vscode run build   # produce .vsix and browser .zip
 ```
@@ -73,7 +73,7 @@ See [Contributing](CONTRIBUTING.md) for the full workflow.
 ## Documentation
 
 - [DSH-first architecture](doc/architecture/DSH_FIRST_zh.md) (Chinese): components, pairing flow, session lifecycle, and host tool bridge.
-- [Documentation index](doc/README.md): current docs separated from legacy VS Code-host material.
+- [Documentation index](doc/README.md) · [Agent rules](AGENTS_en.md) · [Open items](doc/TODO.md).
 - [Browser extension README](bridge-browser/README.md) · [Gateway engine README](gateway-vscode/README.md)
 
 ## Community and security

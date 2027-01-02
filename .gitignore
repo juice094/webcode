@@ -12,6 +12,7 @@ gateway-vscode/browser-extension/
 /release-archive
 .claude
 out/
+out-test/
 .agents
 skills
 !gateway-vscode/skills/

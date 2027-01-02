@@ -1,32 +1,20 @@
-# 文档目录
+# 文档索引
 
 语言：中文 | [English](README.md)
 
-> 当前主路径是 **DSH 本地网关 + 浏览器扩展**。先读 [DSH-first 架构说明](architecture/DSH_FIRST_zh.md)；下方标为「旧 VS Code 宿主阶段」的文档保留用于追溯/兼容参考，部分安装与配置描述已经不适用于 DSH 主路径。
+> 当前主路径：**DSH 本地网关插件（`dsh-local-gateway` `./webcode`）+ 浏览器扩展**。仓内只保留当前有效文档；旧 VS Code 宿主手册、历史计划与旧报告已迁出仓外（git 历史可完整追溯），不再参与默认检索。
 
-## 当前 DSH 主路径
+## 一页直达
 
-- [DSH-first 架构说明](architecture/DSH_FIRST_zh.md)：组件、连接流程、工作区/角色、多标签与多浏览器会话、关闭吊销、宿主能力桥、popup UI、构建验证。
-- [根目录项目说明](../README_zh.md)：快速开始、项目结构、开发命令。
-- [浏览器扩展说明](../bridge-browser/README_zh.md)：popup、会话生命周期、更新与排查。
-- [Gateway 引擎说明](../gateway-vscode/README.md)：共享 Gateway 引擎与旧 VS Code 适配。
+- **架构、连接/初始化、原生工具透传、选项同步与排障**：[DSH-first 架构说明](architecture/DSH_FIRST_zh.md)（首选，改动前读这篇）
+- **待拍板项与未覆盖验证边界**：[TODO.md](TODO.md)
+- **根 README（安装快速开始 / 项目结构）**：[中文](../README_zh.md) · [English](../README.md) · **Agent 规则与命令**：[AGENTS.md](../AGENTS.md)
+- **子包源码导览**：扩展 [bridge-browser/README_zh.md](../bridge-browser/README_zh.md)（另有源码地图 `bridge-browser/src/README.md`）· 网关引擎源码说明 [gateway-vscode/src/README.md](../gateway-vscode/src/README.md)
 
-## 旧 VS Code 宿主阶段资料（历史 / 兼容参考）
+## 专项参考（按需加载）
 
-以下文档来自 fork 前或 VS Code 宿主阶段。工具审批、初始化、结果回填、站点扩展等机制仍有参考价值；涉及 VS Code Marketplace、`webcodeGateway.*` 设置、独立浏览器保活的安装步骤请以根 README / DSH-first 架构说明为准。
-
-- [快速上手索引](getting-started/index.md)：浏览器模式、手动桥接、FAQ、构建指南。
-- [使用指南索引](guides/index.md)：MCP、Skills、站点支持。
-- [参考索引](reference/index.md)：内置工具清单、`read_file` / 搜索 / 终端设计、依赖审计、术语。
-- [架构索引](architecture/index.md)：平台提示词指南与当前架构说明。
-- [计划与报告索引](plans/index.md)：开发计划、依赖治理与阶段性报告（历史记录，结论不作为当前验收依据）。
-
-## 归档与工作流
-
-- [归档文档](_archive/README.md)：已作废但保留背景价值的资料与替代关系。
-- [UI/UX 开发 Agent Skill](../.codex/skills/ui-ux-development/SKILL.md)：后续 UI 改动的工作流。
-
-## 相关入口
-
-- [Evals README](../evals/README_zh.md)：评测与交互式 QA。
-- [English docs index](README.md)。
+- **新增/覆盖 AI 站点（选择器与站点注册）**：[PLATFORM_GUIDE_zh.md](guides/PLATFORM_GUIDE_zh.md)（[English](guides/PLATFORM_GUIDE.md)）
+- **平台差异化提示词注入**： [PLATFORM_PROMPT_GUIDE.md](architecture/PLATFORM_PROMPT_GUIDE.md)
+- **发布依赖审计豁免清单**：[DEPENDENCY_AUDIT_EXEMPTIONS.md](reference/DEPENDENCY_AUDIT_EXEMPTIONS.md)
+- **评测与交互式 QA**： [evals/README_zh.md](../evals/README_zh.md)
+- **UI 开发工作流 skill**（自带开发计划，仅 UI 改动时加载）：[.codex/skills/ui-ux-development/SKILL.md](../.codex/skills/ui-ux-development/SKILL.md)

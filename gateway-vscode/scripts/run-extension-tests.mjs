@@ -3,10 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const extensionTestDir = fileURLToPath(new URL('../out/extension-test', import.meta.url));
+const extensionTestDir = fileURLToPath(new URL('../out-test/extension-test', import.meta.url));
 
 if (!hasTestFile(extensionTestDir)) {
-  console.error('No VS Code Extension Host tests found in out/extension-test/**/*.test.js.');
+  console.error('No VS Code Extension Host tests found in out-test/extension-test/**/*.test.js.');
   process.exit(1);
 }
 

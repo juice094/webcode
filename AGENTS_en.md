@@ -1,44 +1,53 @@
-# Repository Guidelines
+# AGENTS.md — webcode repository rules
 
-Language: English | [中文](AGENTS.md)
+Language: English ([中文](AGENTS.md))
 
-## Commit Message Guidelines
+## 1. Sources of truth
 
-- Use a concise Conventional Commit title, for example
-  `feat: improve OCR settings status and upload flow`.
-- If a change is small and the title fully explains it, a one-line commit message is enough.
-- If a change touches multiple behaviors, files, or user-facing flows, add a commit body.
-- Keep the commit body focused on what changed in the code.
-- Write body entries as bullet points prefixed with `- `.
-- Keep body lines under the repository commitlint limit of 100 characters.
-- Do not include routine process notes such as commands run, build verification, lint results,
-  or hook output.
-- Do not describe the work as a personal action log. Prefer code and behavior descriptions.
+Primary path: **DSH local gateway plugin + browser extension**. Standalone VS Code host is a compatibility fallback.
 
-Good body example:
+| Concern | Single source |
+| --- | --- |
+| DSH host bridge (preset bridge Agents, tool passthrough, pairing UI, workspace/role options) | `C:/Users/22414/dev/dsh-ext/packages/dsh-local-gateway/webcode/` (subpath export `./webcode`, row id `local-gateway-webcode`) |
+| Shared gateway engine, headless entry, approvals/write locks, bridge tool adapters | `gateway-vscode/src/gateway/`, `src/host/`, `src/gateway.ts` (adapters: `bridgeToolLocalTools.ts`, `bridgeToolSessionStore.ts`) |
+| VS Code host local tools (**VS Code local mode only**, never executed in DSH bridge mode) | `gateway-vscode/src/tools/index.ts` (`LOCAL_TOOLS`, 15 tools) |
+| Browser extension | `bridge-browser/src/` |
+| Protocol constants (ports, auth header, BPV, schema) | `shared/src/` |
 
-```text
-- Show OCR download and enabled states as separate badges in the language list.
-- Add semantic styles for OCR action buttons and language card states.
-- Move the OCR package source link from the list into a manual upload dialog.
+- This repo root is **no longer an installable DSH bundle**; never recreate `packages/dsh-webcode-gateway` here.
+- Deployed extension dir: `%LOCALAPPDATA%/webcode/browser-extensions/bridge`. After updating files, reload the extension in **every** running browser profile (`edge://extensions` / `chrome://extensions`); stale service workers speak the old protocol.
+
+## 2. Protect `out/` and safe commands
+
+The production daemon runs `gateway-vscode/out/headless.js` directly. Unit tests compile to an isolated `out-test/` (moved aside to temp on clean, never touching `out/`). Node 22 + pnpm 10.25.0:
+
+```bash
+pnpm install && pnpm --filter @webcode/shared run build
+pnpm --filter bridge-browser exec tsc --noEmit
+pnpm --filter bridge-browser test
+pnpm --filter bridge-browser run build
+pnpm --filter gateway-vscode test                 # eslint + tests in out-test/
+pnpm --filter gateway-vscode run compile:runtime  # non-destructive refresh of live out/ (incl. out/headless.js)
 ```
 
-Avoid body entries like:
+Never delete or wipe `gateway-vscode/out/` manually. Run `npm test` inside `dsh-ext/packages/dsh-local-gateway` for host bridge unit tests plus equivalence/protocol gates after editing contract files.
 
-```text
-- Verified with pnpm --filter edge_translate build.
-- Ran format:staged and lint:staged.
-- I updated the tests.
-```
+## 3. Coding invariants
 
-## Interactive QA Guidelines
+- Named constants for ports/timeouts/limits/markers (module top or `shared`); no magic literals.
+- Model-facing strings must never contain the product name or `VS Code` (`modelFacingIdentity.test.ts` and `model_facing_identity.test.ts` enforce this).
+- Bridge tool arguments are not rewritten and `isError` is passed through. Bridge timeouts/errors **never fall back** to re-running commands locally.
+- Workspace/role dropdowns stay aligned with DSH `workspaceRegistry` and the official preset picker (`remoteExportList` + `ui-agent-preset.chatEnabled`), with no local hardcoded exclusion list.
 
-- After changes to browser capture, bridge behavior, popup or initialization flows, approvals,
-  result delivery, site selectors, browser launching, or VS Code integration UI, you may remind
-  the user that the `webcode-browser-qa` skill is available.
-- Do not invoke the interactive QA workflow or start a QA session unless the user explicitly asks
-  for it or agrees to the suggestion.
-- When the user authorizes interactive QA, treat `test:e2e:minimal` as a deterministic regression
-  check, not a replacement for agent-led inspection of the affected real UI flow.
-- Run authorized interactive QA in the isolated workspace and profiles created by `qa:start`; do
-  not point browser-driven tool calls at the repository working tree.
+## 4. Commit messages
+
+Conventional Commit titles. For multi-file changes, add `- ` bullet body lines (≤100 chars per line) describing behavior changes only — no command logs or lint/test output.
+
+## 5. Real-browser and QA guardrails
+
+- Never touch pool collection conversations or trigger login/registration/captcha; always test in a brand-new chat tab. Prefer the pool `/api/dsh-subagent-deepseek-web/open` route for pool profiles (`cdpPort` accounts attach-only), or an isolated `--user-data-dir` with a CDP port.
+- Interactive QA (`qa:start`) must run in its own isolated workspace/config, never against this working tree; only run it when the user explicitly asks or agrees.
+
+## 6. Docs
+
+Current docs only: [README](README.md) · [Architecture (zh)](doc/architecture/DSH_FIRST_zh.md) · [Docs index](doc/README.md) · [Open items](doc/TODO.md). Legacy VS Code-host manuals and old plans were moved out of the repository (recoverable via git history).

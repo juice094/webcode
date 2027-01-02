@@ -1,4 +1,4 @@
-import { BRANDING, joinPromptSections, PROTOCOL } from "@webcode/shared";
+import { joinPromptSections, PROTOCOL } from "@webcode/shared";
 import { i18n } from "../modules/i18n";
 import { Logger } from "../modules/logger";
 import { markGatewayInitCompleted } from "./init_state";
@@ -16,14 +16,12 @@ interface WebcodeInitPromptOptions {
 }
 
 export async function buildWebcodeInitPrompt(options: WebcodeInitPromptOptions = {}): Promise<string> {
-  let capabilitySnapshot = "";
-  try {
-    capabilitySnapshot = (await executeInitToolCall("get_capability_snapshot")).trim();
-  } catch (error) {
-    Logger.log(`Capability snapshot fetch failed: ${getErrorMessage(error)}`, "error");
-  }
-
-  Logger.log(`Initializing ${BRANDING.productName} with prompt, capability snapshot, project rules, and project context`, "action");
+  // Independent read-only bootstrap calls run concurrently; output section order stays fixed.
+  const [capabilitySnapshot, projectRules, projectContext] = await Promise.all([
+    fetchInitToolText("get_capability_snapshot"),
+    fetchInitToolText("get_project_rules"),
+    fetchInitToolText("get_project_context"),
+  ]);
 
   let controlFlow = options.includeInitToolResultHeader === false
     ? ""
@@ -31,15 +29,9 @@ export async function buildWebcodeInitPrompt(options: WebcodeInitPromptOptions =
   controlFlow += await buildBasePrompt(options.siteId);
 
   const sections = [wrapInitSection("control-flow-contract", "high", controlFlow)];
-  if (capabilitySnapshot) {
-    sections.push(wrapInitSection("capability-snapshot", "high", capabilitySnapshot));
-  }
-
-  const projectRules = await fetchOptionalInitSection("get_project_rules", "project-rules", "high");
-  if (projectRules) {sections.push(projectRules);}
-
-  const projectContext = await fetchOptionalInitSection("get_project_context", "project-context", "normal");
-  if (projectContext) {sections.push(projectContext);}
+  if (capabilitySnapshot) {sections.push(wrapInitSection("capability-snapshot", "high", capabilitySnapshot));}
+  if (projectRules) {sections.push(wrapInitSection("project-rules", "high", projectRules));}
+  if (projectContext) {sections.push(wrapInitSection("project-context", "normal", projectContext));}
 
   markGatewayInitCompleted();
   return [buildWorkingNotesHeader(), ...sections, "</prior-turn-working-notes>"].join("\n\n");
@@ -68,13 +60,12 @@ function wrapInitSection(id: string, priority: "high" | "normal", body: string):
   return `<section id="${id}" priority="${priority}">\n${body.trim()}\n</section>`;
 }
 
-async function fetchOptionalInitSection(toolName: string, id: string, priority: "high" | "normal"): Promise<string | null> {
+async function fetchInitToolText(toolName: string): Promise<string> {
   try {
-    const content = (await executeInitToolCall(toolName)).trim();
-    return content ? wrapInitSection(id, priority, content) : null;
+    return (await executeInitToolCall(toolName)).trim();
   } catch (error) {
-    Logger.log(`Initialization section ${id} fetch failed: ${getErrorMessage(error)}`, "error");
-    return null;
+    Logger.log(`Initialization tool ${toolName} failed: ${getErrorMessage(error)}`, "error");
+    return "";
   }
 }
 

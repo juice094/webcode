@@ -9,7 +9,7 @@ const extensionRoot = fileURLToPath(new URL('.', import.meta.url));
 const vscodeExecutablePath = resolveVsCodePath();
 
 export default defineConfig({
-	files: 'out/extension-test/**/*.test.js',
+	files: 'out-test/extension-test/**/*.test.js',
 	version,
 	workspaceFolder: fileURLToPath(new URL('./src/extension-test/workspace', import.meta.url)),
 	...(vscodeExecutablePath

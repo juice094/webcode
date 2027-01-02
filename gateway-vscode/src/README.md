@@ -84,11 +84,11 @@ src/
 
 ### `tools/`（本地工具实现）
 
-`tools/index.ts` 中的 `LOCAL_TOOLS` 是唯一的工具注册表，注册 14 个工具：`list_tools`、`get_project_rules`、`get_project_context`、`get_capability_snapshot`、`attach_file`、`read_file`、`write_file`、`edit_file`、`search_files`、`search_code`、`execute_command`、`run_in_terminal`、`terminal_session`、`list_skills`。
+**区分两种宿主工具来源**：DSH 桥模式（`capabilities.mode === 'bridge'`）不向模型暴露 `LOCAL_TOOLS` 本地实现，而是经 `src/host/bridgeToolLocalTools.ts` + `bridgeToolSessionStore.ts` 把 DSH preset 原生工具 schema 包装成 `LocalTool` 接口，仅复用网关的预检审批、写锁与并发闸。`tools/index.ts` 的 `LOCAL_TOOLS` 只服务于 **VS Code 本地模式**，注册 15 个工具：`list_tools`、`get_project_rules`、`get_project_context`、`get_capability_snapshot`、`attach_file`、`read_file`、`read_files`、`write_file`、`edit_file`、`search_files`、`search_code`、`execute_command`、`run_in_terminal`、`terminal_session`、`list_skills`。
 
 每个工具一个文件，共享 `types.ts` 的 `LocalTool` / `ToolResult` 契约。搜索类工具按职责拆分：`searchCodeRipgrepArgs.ts`、`searchCodeRipgrepOutput.ts`、`searchCodeFallback.ts`、`searchCodeGitFiles.ts` 等。
 
-工具清单与参数语义见[内置工具说明](../../doc/reference/BUILTIN_TOOLS_zh.md)。
+各本地工具的参数定义见 `tools/*Tool.ts` 顶部的 `definition`；桥模式原生工具 schema 来自 DSH preset 桥 Agent。
 
 ### `servers/`（命令安全）
 
@@ -132,4 +132,4 @@ src/
 | `unit-test/` | `pnpm test` | Node/Mocha 单测，使用 `vscodeStub.ts` 替代 VS Code API |
 | `extension-test/` | `pnpm test:extension` | 真实 Extension Host 测试，夹具在 `extension-test/workspace/` |
 
-构建与完整命令见[构建指南](../../doc/getting-started/BUILD_GUIDE_zh.md)。
+构建与测试命令（含 `out/` 保护说明）见[DSH-first 架构 §4](../../doc/architecture/DSH_FIRST_zh.md)与[仓库规则](../../AGENTS.md)。
